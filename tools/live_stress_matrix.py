@@ -98,7 +98,7 @@ def fill_to_boundary(prior: list[dict], context: int, policy: str, cycle: int,
                      prompt: str, max_tokens: int) -> list[dict]:
     reserve = max_tokens + max(256, context // 20)
     threshold = int(context * (0.8 if policy == "conversation" else 0.9))
-    target = threshold - reserve + 100
+    target = threshold - reserve + min(500, (context - threshold) // 2)
     rng = random.Random(701 + cycle)
     added = 0
     while cost(prior, prompt) < target:
@@ -107,7 +107,7 @@ def fill_to_boundary(prior: list[dict], context: int, policy: str, cycle: int,
         prior.append({"prompt": f"Routine log {cycle}-{added}-{nonce}: {text}",
                       "answer": "ACK"})
         added += 1
-        if added > 160:
+        if added > 400:
             raise RuntimeError("boundary fixture did not converge")
     if cost(prior, prompt) + reserve >= context:
         raise RuntimeError("boundary fixture exceeds client context")
