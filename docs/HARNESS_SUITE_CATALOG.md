@@ -14,6 +14,8 @@ each runner's `--help` and the playbook before a live run. Keep its raw receipt
 under the local ignored `results/` tree and summarize the result in the owning
 research note. A successful catalog check only means the named files exist;
 it says nothing about model readiness or candidate behavior.
+The [live stress matrix](LIVE_STRESS_MATRIX.md) is the registered multi-model
+compaction and agent-churn lane; it has its own resumable receipts and restore step.
 
 Add a lane to this catalog when it exercises the project-owned Harness through a
 reusable runner and documented receipt contract. External-harness comparisons

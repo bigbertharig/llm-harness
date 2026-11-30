@@ -16,6 +16,7 @@ hardware operations and do not edit that service's private state.
   providers, MCP tools, and Gateway, and how another harness can reuse selected interfaces.
 - [Harness framework](docs/HARNESS_FRAMEWORK.md): the active deterministic layers and implementation status.
 - [Harness test playbook](docs/HARNESS_TEST_PLAYBOOK.md): how candidate harnesses are compared.
+- [Live stress matrix](docs/LIVE_STRESS_MATRIX.md): multi-model compaction, child churn, and tool tests.
 - [Shared tool families](docs/TOOL_FAMILIES.md): tool ownership, model-neutral adapters, and Chat/Coding grants.
 - [Harness mode contract](docs/research/harness_mode_contract_2026-10-26.md): candidate boundaries and trial modes.
 - [Future durable sessions](docs/REMOTE_SESSIONS_DESIGN.md): proposed session and remote-attachment contract; the deployed phone UI belongs to Gateway.

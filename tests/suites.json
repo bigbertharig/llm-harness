@@ -69,5 +69,11 @@
     "tests": [
       "tests/test_test_suites.py"
     ]
+  },
+  "live_stress_contract": {
+    "purpose": "Deterministic boundary fixture, corrected-fact scoring, and live matrix contract",
+    "tests": [
+      "tests/test_live_stress_matrix.py"
+    ]
   }
 }
