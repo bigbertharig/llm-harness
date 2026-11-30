@@ -63,3 +63,12 @@ def test_boundary_fixture_reaches_real_harness_compaction(monkeypatch, tmp_path)
             assert result["compaction"] is not None
             assert result["error"] is None
             assert len(calls) == 2
+
+
+def test_shared_chat_filler_obeys_gateway_message_limit():
+    from live_shared_chat_stress import filler
+    for context in (16384, 262144):
+        for index in (0, 100, 1000):
+            prompt = filler(index, context)
+            assert 1 <= len(prompt) <= 8000
+            assert str(index) in prompt

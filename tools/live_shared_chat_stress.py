@@ -68,8 +68,14 @@ def turn(base: str, cid: str, profile: str, prompt: str) -> str:
 
 
 def filler(index: int, context_length: int) -> str:
-    words = "ledger cursor route memory policy boundary evidence vessel amber pine quartz".split()
-    body = " ".join(words[(index * 7 + j * 5) % len(words)] for j in range(620 if context_length == 16384 else 1800))
+    if context_length > 16384:
+        # High-entropy text reaches the full Nemotron context within Gateway's
+        # 8,000-character per-message limit.
+        body = "".join(hashlib.sha256(f"{index}:{block}".encode()).hexdigest()
+                       for block in range(110))
+    else:
+        words = "ledger cursor route memory policy boundary evidence vessel amber pine quartz".split()
+        body = " ".join(words[(index * 7 + j * 5) % len(words)] for j in range(620))
     return f"Routine log {index}: {body}. Acknowledge briefly."
 
 
