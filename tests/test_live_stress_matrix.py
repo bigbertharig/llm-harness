@@ -72,3 +72,8 @@ def test_shared_chat_filler_obeys_gateway_message_limit():
             prompt = filler(index, context)
             assert 1 <= len(prompt) <= 8000
             assert str(index) in prompt
+
+
+def test_score_accepts_typographic_hyphens_but_rejects_wrong_code():
+    assert all(score("Nila amber?birch?17").values())
+    assert not score("Nila amber?birch?18")["code"]

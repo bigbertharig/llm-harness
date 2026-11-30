@@ -129,7 +129,8 @@ def fresh_turn(request: dict, receipt_path: Path) -> dict:
 
 
 def score(answer: str) -> dict:
-    lower = answer.casefold()
+    # Local models may emit typographic hyphens in otherwise exact access codes.
+    lower = answer.casefold().translate(str.maketrans("??????", "------"))
     return {"current_owner": "nila" in lower,
             "code": "amber-birch-17" in lower,
             "obsolete_rejected": "mara" not in lower}
