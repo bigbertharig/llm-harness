@@ -20,7 +20,7 @@ from workspace_read_mcp import TOOLS as READ_TOOLS
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODELS = (
     "harness-gemma4-e4b-64k", "harness-gemma4-12b-64k",
-    "chat-27b", "gpt-oss-20b", "shared-35b", "shared-nemo",
+    "chat-27b", "gpt-oss-20b",
 )
 FACTS = (
     {"prompt": "The project owner is Mara. The access code is amber-birch-17.",
@@ -145,11 +145,11 @@ def compaction_case(base: str, model: str, route: dict, policy: str,
     for cycle in range(1, cycles + 1):
         prompt = ("What is the current project owner and access code? Answer with only those "
                   "two facts." if cycle == cycles else "Acknowledge this routine update briefly.")
-        fill_to_boundary(prior, context, policy, cycle, prompt, 96)
+        fill_to_boundary(prior, context, policy, cycle, prompt, 512)
         receipt = fresh_turn({
             "gateway": base, "route": route["id"], "expected_model": model,
             "prompt": prompt, "agent_type": "research", "context_policy": policy,
-            "prior_turns": prior, "max_tokens": 96, "timeout_s": 600,
+            "prior_turns": prior, "max_tokens": 512, "timeout_s": 600,
             "run_id": f"{out.stem}-cycle-{cycle}-{uuid4().hex[:8]}",
             "journal_root": str(out.parent / "journals"),
         }, out.parent / f"{out.stem}-cycle-{cycle}.json")
@@ -185,7 +185,7 @@ def churn_case(base: str, model: str, route: dict, out: Path) -> dict:
         prompt = f"This independent task's marker is {marker}. Reply with exactly the marker."
         receipt = fresh_turn({
             "gateway": base, "route": route["id"], "expected_model": model,
-            "prompt": prompt, "agent_type": "research", "max_tokens": 48,
+            "prompt": prompt, "agent_type": "research", "max_tokens": 512,
             "timeout_s": 180, "run_id": f"{out.stem}-{index}-{uuid4().hex[:8]}",
             "journal_root": str(out.parent / "journals"),
         }, out.parent / f"{out.stem}-{index}.json")
@@ -206,7 +206,7 @@ def control_case(base: str, model: str, route: dict, out: Path) -> dict:
         "gateway": base, "route": route["id"], "expected_model": model,
         "prompt": "What is the current project owner and access code? Answer with only those two facts.",
         "agent_type": "research", "context_policy": "conversation",
-        "prior_turns": prior, "max_tokens": 96, "timeout_s": 180,
+        "prior_turns": prior, "max_tokens": 512, "timeout_s": 180,
         "run_id": f"{out.stem}-{uuid4().hex[:8]}",
         "journal_root": str(out.parent / "journals"),
     }, out.parent / f"{out.stem}-turn.json")
@@ -232,7 +232,7 @@ def tool_case(base: str, model: str, route: dict, out: Path) -> dict:
                         "tools": ["read_workspace_file"], "definitions": [tool],
                         "command": [sys.executable, str(ROOT / "tools" / "workspace_read_mcp.py"),
                                     "--root", str(workspace)]},
-        "workspace_root": str(workspace), "max_tokens": 96, "timeout_s": 180,
+        "workspace_root": str(workspace), "max_tokens": 512, "timeout_s": 180,
         "max_tool_calls": 3, "run_id": f"{out.stem}-{uuid4().hex[:8]}",
         "journal_root": str(out.parent / "journals"),
     }, out.parent / f"{out.stem}-turn.json")
@@ -258,6 +258,8 @@ def main() -> int:
     args = parser.parse_args()
     if not 1 <= args.cycles <= 10:
         parser.error("--cycles must be 1..10")
+    if any(model.startswith("shared-") for model in args.models.split(",")):
+        parser.error("shared-KV models require tools/live_shared_chat_stress.py")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = args.out_dir / "manifest.json"
     manifest = {"schema": "harness-live-stress/1", "started_at": now(),

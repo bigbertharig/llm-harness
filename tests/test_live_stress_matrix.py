@@ -14,8 +14,8 @@ def test_boundary_fixture_triggers_both_policies_without_exceeding_context():
         for policy, fraction in (("conversation", 0.8), ("agent", 0.9)):
             prompt = "Acknowledge."
             prior = [dict(row) for row in FACTS]
-            fill_to_boundary(prior, context, policy, 1, prompt, 96)
-            reserve = 96 + max(256, context // 20)
+            fill_to_boundary(prior, context, policy, 1, prompt, 512)
+            reserve = 512 + max(256, context // 20)
             assert cost(prior, prompt) + reserve > int(context * fraction)
             assert cost(prior, prompt) + reserve < context
             assert prior[:2] == list(FACTS)
@@ -45,7 +45,7 @@ def test_boundary_fixture_reaches_real_harness_compaction(monkeypatch, tmp_path)
             monkeypatch.setattr(project_agent, "fetch_ready_roster",
                                 lambda *_args: ready)
             prior = fill_to_boundary([dict(row) for row in FACTS], context,
-                                     policy, 1, "Acknowledge.", 96)
+                                     policy, 1, "Acknowledge.", 512)
             calls = []
             def complete(*_args):
                 calls.append(True)
@@ -57,7 +57,7 @@ def test_boundary_fixture_reaches_real_harness_compaction(monkeypatch, tmp_path)
                 gateway="http://unused", route="gpu-rig/test",
                 expected_model="test:1b", prompt="Acknowledge.",
                 agent_type="research", prior_turns=prior,
-                context_policy=policy, max_tokens=96, complete=complete,
+                context_policy=policy, max_tokens=512, complete=complete,
                 journal_root=tmp_path,
                 run_id=f"boundary-{context}-{policy}")
             assert result["compaction"] is not None

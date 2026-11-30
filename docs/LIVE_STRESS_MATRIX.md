@@ -5,7 +5,9 @@ Run on the Pi after reviewing the current dashboard model list:
     .venv/bin/python tools/run_test_suite.py live_stress_contract test_infrastructure
     .venv/bin/python tools/live_stress_matrix.py --cycles 5 --out-dir results/live_stress_YYYYMMDD
 
-The matrix uses the six current local dashboard profiles by default. It prepares
+The matrix uses the four ordinary local dashboard profiles by default. Shared-KV
+profiles use the separate Gateway conversation lane because their completion route
+consumes the newest turn from live KV state rather than replaying prior messages. It prepares
 one model at a time through Gateway, verifies the ready roster, runs five cases,
 then restores Gemma E4B. The runner never loads a cold route by inference.
 A completed case has a JSON receipt. The manifest is updated after each case
@@ -42,3 +44,25 @@ campaign described in COMPLETE_READING_AND_COMPACTION_TESTS.md.
 For each model, compare its control with both compaction policies before
 attributing a failed recall to compaction. Failed runs remain in the matrix;
 do not silently remove a model or alter its fixture after seeing the result.
+
+## Shared-KV lane
+
+The ordinary Harness completion route intentionally consumes only the newest
+turn from a live shared-KV chat. Passing synthetic prior messages there is not
+a valid continuity test. For Qwen 35B and Nemotron, run the Gateway conversation
+lane on the Pi:
+
+    .venv/bin/python tools/live_shared_chat_stress.py --cycles 3 --out-dir results/shared_chat_YYYYMMDD
+
+It explicitly unloads the previous profile, starts Qwen 35B with a 16K main
+chat and Nemotron with its required full 262K main chat, creates a saved Gateway
+test conversation, seeds corrected facts,
+and sends routine filler until the requested in-place resets are observed by decreases
+in occupied tokens. Only then does it ask the owner/code question. It checks
+that the service instance and reservation remain stable, saves each turn's
+token observations, and restores Gemma E4B at the end. This is a distinct
+integration lane; compare its results within each model, not as a direct
+score against the synthetic-history Harness lane.
+
+Nemotron defaults to one full-context compaction; Qwen defaults to three.
+Use --nemo-cycles only when a longer full-context endurance run is intended.

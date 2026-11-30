@@ -7,6 +7,7 @@
   "live_lanes": [
     {"id": "ready_roster_preflight", "runner": "tools/live_preflight.py"},
     {"id": "project_agent", "runner": "tools/project_agent.py"},
-    {"id": "compaction_agent_stress", "runner": "tools/live_stress_matrix.py"}
+    {"id": "compaction_agent_stress", "runner": "tools/live_stress_matrix.py"},
+    {"id": "shared_chat_stress", "runner": "tools/live_shared_chat_stress.py"}
   ]
 }
