@@ -60,7 +60,8 @@ def used_tokens(base: str, profile: str, instance: str) -> int:
 
 def turn(base: str, cid: str, profile: str, prompt: str) -> str:
     result = api(base, f"/dashboard/api/chat/conversations/{cid}/turn",
-                 {"model": profile, "message": prompt, "stream": False}, timeout=300)
+                 {"model": profile, "message": prompt, "stream": False},
+                 timeout=900 if profile == "shared-nemo" else 300)
     messages = result["conversation"]["messages"]
     if not messages or messages[-1].get("role") != "assistant":
         raise RuntimeError("Gateway turn returned no saved assistant response")
