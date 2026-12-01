@@ -9,6 +9,54 @@ import threading
 from uuid import uuid4
 
 SCHEMA = 'harness-control/1'
+FILE_READ_TOOLS = frozenset({'read_workspace_file', 'read_workspace_document_chunk'})
+FILE_PRONOUN = re.compile(r'\b(?:that|this|the|same|previous)\s+(?:doc(?:ument)?|file)\b',
+                          re.IGNORECASE)
+
+
+def _receipt_file_reads(receipt, run_id, prompt=None):
+    """Extract file identities from trusted tool receipts, not model prose."""
+    refs = []
+    for row in receipt.get('tool_call_summary', []):
+        if row.get('tool') not in FILE_READ_TOOLS or row.get('is_error'):
+            continue
+        evidence = row.get('evidence') or {}
+        path = evidence.get('path')
+        if not isinstance(path, str) or not path:
+            continue
+        refs.append({'path': path, 'referenced_as': [path, Path(path).name],
+                     'sha256': evidence.get('sha256') or evidence.get('snapshot_sha256'),
+                     'last_read_run_id': run_id,
+                     'start_line': evidence.get('start_line', 1),
+                     'user_reference': prompt[:240] if isinstance(prompt, str) else None})
+    return refs
+
+
+def _merge_file_refs(*groups):
+    """Newest trusted read wins; older identities remain available by path."""
+    merged = {}
+    for group in groups:
+        for ref in group:
+            path = ref.get('path')
+            if isinstance(path, str) and path and path not in merged:
+                merged[path] = ref
+    return list(merged.values())[:128]
+
+
+def _referenced_files(prompt, refs):
+    text = prompt.casefold()
+    selected = [ref for ref in refs if any(
+        isinstance(alias, str) and alias and
+        re.search(r'(?<![\w])' + re.escape(alias.casefold()) + r'(?![\w])', text)
+        for alias in ref.get('referenced_as', []))]
+    if selected:
+        return selected
+    if FILE_PRONOUN.search(prompt):
+        if len(refs) == 1:
+            return refs
+        if len(refs) > 1:
+            raise ValueError('file reference is ambiguous; name the file')
+    return []
 
 
 def identifier(value):
@@ -206,6 +254,33 @@ class RunAPI:
         turns.reverse()
         return turns
 
+    def prior_file_references(self, task):
+        """Carry a bounded file index across checkpoints without carrying file contents."""
+        parent_id = task.get('parent_run_id')
+        refs, seen = [], set()
+        with self.connect() as db:
+            while parent_id:
+                if parent_id in seen:
+                    raise ValueError('continuation cycle')
+                seen.add(parent_id)
+                row = db.execute('SELECT task,state,receipt FROM runs WHERE id=?',
+                                 (parent_id,)).fetchone()
+                if row is None or row[1] != 'succeeded' or not row[2]:
+                    raise ValueError('continuation parent is unavailable')
+                prior_task, receipt = json.loads(row[0]), json.loads(row[2])
+                if (prior_task.get('conversation_id') != task.get('conversation_id') or
+                        prior_task.get('workspace_root') != task.get('workspace_root')):
+                    raise ValueError('continuation path changed conversation or workspace')
+                refs.extend(_receipt_file_reads(receipt, parent_id, prior_task.get('prompt')))
+                stored = receipt.get('file_references')
+                if stored is not None:
+                    if not isinstance(stored, list):
+                        raise ValueError('invalid file-reference ledger')
+                    refs.extend(stored)
+                    break
+                parent_id = prior_task.get('parent_run_id')
+        return _merge_file_refs(refs)
+
     def execute(self, run_id):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -225,17 +300,61 @@ class RunAPI:
             profile = task.get('tool_profile','none')
             settings['agent_type'] = task.get('agent_type', 'coding')
             settings['prior_turns'] = self.prior_turns(task)
+            prior_files = self.prior_file_references(task)
+            selected_files = _referenced_files(task['prompt'], prior_files)
             settings['tool_server'] = self.configuration.get('tool_servers', {}).get(profile)
             if task.get('workspace_root') is not None:
                 settings['workspace_root'] = Path(task['workspace_root']).resolve(strict=True)
                 if settings['tool_server'] is not None:
                     settings['tool_server'] = bind_workspace(settings['tool_server'], settings['workspace_root'])
+            refreshed = []
+            if selected_files:
+                if (profile not in ('workspace_read', 'workspace_coding') or
+                        settings.get('workspace_root') is None or
+                        settings['tool_server'] is None or
+                        'read_workspace_file' not in settings['tool_server'].get('tools', [])):
+                    raise ValueError('fresh file read requires an enabled workspace read grant')
+                # System-owned bounded read before inference; the workspace grant
+                # still controls access, and the result enters as untrusted evidence.
+                from workspace_read_mcp import call as read_workspace
+                blocks = list(settings.get('evidence_blocks') or [])
+                if len(selected_files) > 4:
+                    raise ValueError('too many referenced files; name at most four')
+                for ref in selected_files:
+                    try:
+                        fresh = read_workspace(settings['workspace_root'],
+                                               'read_workspace_file',
+                                               {'path': ref['path'],
+                                                'start_line': ref.get('start_line', 1),
+                                                'max_chars': 6000})
+                    except (OSError, ValueError) as exc:
+                        raise ValueError(f"referenced file must be reread: {ref['path']}") from exc
+                    blocks.append({'source': 'repository',
+                                   'origin': 'fresh-workspace-read:' + ref['path'],
+                                   'content': {'previous_sha256': ref.get('sha256'),
+                                               'fresh_read': fresh}})
+                    refreshed.append({'path': ref['path'],
+                                      'referenced_as': ref.get('referenced_as', [ref['path']]),
+                                      'sha256': fresh['sha256'],
+                                      'last_read_run_id': run_id,
+                                      'start_line': fresh['start_line'],
+                                      'user_reference': ref.get('user_reference')})
+                settings['evidence_blocks'] = blocks
             if route := task.get('route'):
                 settings['route'] = route
                 settings['expected_model'] = task['expected_model']
             receipt = self.engine(**settings, **{k:v for k,v in task.items() if k not in ('schema','request_id','agent_type','route','expected_model','workspace_root','parent_run_id')},
                                   run_id=run_id, journal_root=self.root/'journals',
                                   cancel_path=self.root/(run_id+'.cancel'), input_source=inputs)
+            receipt['file_references'] = _merge_file_refs(
+                _receipt_file_reads(receipt, run_id, task['prompt']), refreshed, prior_files)
+            receipt['file_refresh'] = [
+                {'path': row['path'], 'sha256': row['sha256'],
+                 'previous_sha256': next((ref.get('sha256') for ref in prior_files
+                                          if ref['path'] == row['path']), None),
+                 'read_scope': {'start_line': row.get('start_line', 1),
+                                'max_lines': 200, 'max_chars': 6000}}
+                for row in refreshed]
             state = receipt['run']['phase']
         except Exception as exc:
             receipt = {'error': type(exc).__name__, 'message': str(exc)}

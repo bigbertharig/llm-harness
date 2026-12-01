@@ -13,7 +13,9 @@
       "tests/test_direct_provider.py",
       "tests/test_run_api.py",
       "tests/test_engine_adapter.py",
-      "tests/test_jev_tool_selector.py"
+      "tests/test_jev_tool_selector.py",
+      "tests/test_compaction_failure_contract.py",
+      "tests/test_file_reference_freshness.py"
     ]
   },
   "local_tools": {

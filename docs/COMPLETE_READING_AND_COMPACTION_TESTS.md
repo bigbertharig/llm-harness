@@ -39,6 +39,46 @@ Raw chunks and intermediate notes should be durable artifacts so a failed run re
 verified cursor. Targeted lookup and complete reading must remain separate modes: targeted lookup is
 allowed to omit irrelevant text; complete reading is not.
 
+## File evidence after a checkpoint
+
+Chat and coding share one compaction engine and its durable transaction rules.
+Conversation and task-agent policies choose different pressure thresholds and
+retained-tail budgets; file freshness applies to either mode when workspace reads
+are granted.
+
+The Harness run service keeps a durable file-reference index separate from the model's
+compaction summary. Each successful workspace file/document read records its path,
+file or document snapshot hash, last read range, and a bounded copy of the user turn
+that referred to it. The index is limited to the 128 most recently read files; it
+stores identity and provenance, not file contents.
+
+On a continued chat, an explicit path or filename in the new turn selects matching
+indexed files. “That document” or “that file” selects the sole indexed file; with
+multiple files, the service asks for a name by returning an ambiguity error. Before
+the model request, the service rereads each selected file through the workspace
+reader and supplies the fresh, typed, untrusted result to the model. The current
+read is limited to 200 lines or 6,000 characters starting at the last recorded
+line; a question about other parts still needs the normal read tools. At most
+four files are refreshed automatically in one turn. The receipt records old and
+new hashes and the read scope. A missing file, unavailable workspace-read grant,
+or ambiguous reference fails before the model call. This applies to
+Harness-managed workspace conversations; it does not yet resolve arbitrary
+cloud attachments or unnamed files in other tools.
+
+The index is also useful without a compaction: continued runs otherwise carry
+prompt/answer pairs rather than previous tool-result bodies. A summary may say
+that a file was read, but it cannot prove current contents. Guarded edits still
+compare the supplied file hash against the actual file at write time.
+
+The deterministic continuation suite is `tests/test_file_reference_freshness.py`.
+It covers a checkpoint across a service restart, a changed file, a missing file,
+and an ambiguous reference. The ready-only live receipt at
+`results/file_freshness_live_compacted_20261130/smoke.json` used a seeded
+checkpoint naming the obsolete owner Mara; after the file changed, the Harness
+reread it and the local model answered Nila. This is a bounded workspace-file
+freshness check, not a claim that all references to files can be inferred from
+free-form language.
+
 ## 250K compaction campaign
 
 The long-context test should use a route actually served with a 262,144-token context window. Use
