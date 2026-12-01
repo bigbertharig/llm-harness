@@ -107,3 +107,77 @@ def test_ambiguous_document_reference_needs_a_name(tmp_path):
     assert api.status(second)['state'] == 'failed'
     assert 'ambiguous' in api.status(second)['receipt']['message']
     assert len(calls) == 1
+
+
+def test_file_roles_survive_three_empty_compaction_summaries(tmp_path):
+    workspace = tmp_path / 'workspace'
+    docs = workspace / 'docs'
+    docs.mkdir(parents=True)
+    (docs / 'alpha.md').write_text('Owner: Mara\n')
+    (docs / 'beta.md').write_text('Deployment procedure\n')
+    seen = []
+
+    def engine(**kwargs):
+        seen.append(kwargs)
+        if kwargs['prompt'].startswith('Read docs/alpha.md'):
+            reads = []
+            for name in ('alpha.md', 'beta.md'):
+                file = docs / name
+                reads.append({'tool': 'read_workspace_file', 'is_error': False,
+                              'evidence': {'path': 'docs/' + name,
+                                           'sha256': hashlib.sha256(file.read_bytes()).hexdigest()}})
+            return {'run': {'phase': 'succeeded'}, 'answer': 'ACK',
+                    'tool_call_summary': reads}
+        receipt = {'run': {'phase': 'succeeded'}, 'answer': 'ACK',
+                   'tool_call_summary': []}
+        if kwargs['prompt'].startswith('Cycle'):
+            receipt['compaction'] = {'summary': 'ACK', 'retained_turns': []}
+        return receipt
+
+    root = tmp_path / 'runs'
+    parent = None
+    prompts = ['Read docs/alpha.md and docs/beta.md. Alpha is the owner source; beta is deployment.',
+               'Cycle one', 'Cycle two', 'Cycle three',
+               'Which previously read document holds the owner?']
+    for number, prompt in enumerate(prompts):
+        api = RunAPI(root, engine, config(workspace))
+        run = api.submit(task('turn-' + str(number), prompt, workspace, parent))['run_id']
+        api.execute(run)
+        status = api.status(run)
+        assert status['state'] == 'succeeded'
+        parent = run
+    blocks = seen[-1]['evidence_blocks']
+    index = next(block['content'] for block in blocks
+                 if block['origin'] == 'harness-file-reference-index')
+    assert index['kind'] == 'file_reference_index'
+    assert {entry['path'] for entry in index['entries']} == {
+        'docs/alpha.md', 'docs/beta.md'}
+    assert all('Alpha is the owner source' in entry['user_reference']
+               for entry in index['entries'])
+    assert all('Owner: Mara' not in str(entry) for entry in index['entries'])
+
+
+def test_file_index_is_not_surfaced_without_workspace_read_grant(tmp_path):
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    file = workspace / 'notes.md'
+    file.write_text('Owner: Mara\n')
+    seen = []
+
+    def engine(**kwargs):
+        seen.append(kwargs)
+        return {'run': {'phase': 'succeeded'}, 'answer': 'ACK',
+                'tool_call_summary': (
+                    [{'tool': 'read_workspace_file', 'is_error': False,
+                      'evidence': {'path': 'notes.md',
+                                   'sha256': hashlib.sha256(file.read_bytes()).hexdigest()}}]
+                    if len(seen) == 1 else [])}
+
+    api = RunAPI(tmp_path / 'runs', engine, config(workspace))
+    first = api.submit(task('first', 'Read notes.md', workspace))['run_id']
+    api.execute(first)
+    second = api.submit(task('second', 'Continue the conversation', workspace,
+                             first, profile='none'))['run_id']
+    api.execute(second)
+    assert api.status(second)['state'] == 'succeeded'
+    assert not seen[-1].get('evidence_blocks')

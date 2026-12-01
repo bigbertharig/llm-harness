@@ -340,6 +340,21 @@ class RunAPI:
                                       'start_line': fresh['start_line'],
                                       'user_reference': ref.get('user_reference')})
                 settings['evidence_blocks'] = blocks
+            if (prior_files and profile in ('workspace_read', 'workspace_coding') and
+                    settings.get('workspace_root') is not None and
+                    settings['tool_server'] is not None and
+                    'read_workspace_file' in settings['tool_server'].get('tools', [])):
+                # Navigation metadata survives model summary loss. It is data, not
+                # a substitute for the fresh read required for file claims.
+                blocks = list(settings.get('evidence_blocks') or [])
+                blocks.append({'source': 'external_message',
+                               'origin': 'harness-file-reference-index',
+                               'content': {'kind': 'file_reference_index',
+                                           'entries': [
+                                               {'path': ref['path'],
+                                                'user_reference': ref.get('user_reference')}
+                                               for ref in prior_files[:32]]}})
+                settings['evidence_blocks'] = blocks
             if route := task.get('route'):
                 settings['route'] = route
                 settings['expected_model'] = task['expected_model']
