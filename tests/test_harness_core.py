@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import sys
 
@@ -764,6 +765,85 @@ def test_delayed_job_supervisor_classifies_failure_timeout_and_restart(tmp_path)
         argv=[sys.executable, str(fixture), "--steps", "2", "--delay-ms", "500"],
         timeout_s=5, cancel_requested=lambda: True)
     assert cancelled["status"] == "cancelled"
+
+
+def test_detached_job_survives_caller_restart_without_duplicate_delivery(tmp_path):
+    import subprocess
+    import time
+    fixture = Path(__file__).resolve().parents[1] / 'tools/fixtures/delayed_job.py'
+    root = tmp_path / 'journal'
+    jobs = tmp_path / 'jobs'
+    recorder = _executing_job_recorder(root, 'run-detached-restart')
+    code = (
+        'import sys; from harness_core.jobs import DelayedJobSupervisor; '
+        'from harness_core.recorder import RunRecorder; '
+        'r=RunRecorder.resume(sys.argv[1], sys.argv[2]); '
+        'DelayedJobSupervisor(sys.argv[3]).run_detached('
+        'r, tool_call_id="tool-1", job_id="job-1", attempt=1, '
+        'session_id="session-1", argv=[sys.executable, sys.argv[4], '
+        '"--steps", "12", "--delay-ms", "100", "--marker", "KNOWN_FINAL"], '
+        'timeout_s=5, cwd=sys.argv[5])')
+    env = dict(os.environ)
+    env['PYTHONPATH'] = str(Path(__file__).resolve().parents[1] / 'tools')
+    caller = subprocess.Popen([sys.executable, '-c', code, str(root), recorder.run_id,
+                               str(jobs), str(fixture), str(tmp_path)], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            restarted = RunRecorder.resume(root, recorder.run_id)
+            if restarted.state.jobs and restarted.state.jobs[0].state == 'active':
+                break
+            if caller.poll() is not None:
+                raise AssertionError('caller exited before job started')
+            time.sleep(.02)
+        else:
+            raise AssertionError('job did not start')
+        caller.kill()
+        caller.wait(timeout=2)
+        supervisor = DelayedJobSupervisor(jobs)
+        while time.monotonic() < deadline:
+            receipt = supervisor.read_receipt('job-1', 1)
+            if receipt is not None:
+                restarted = RunRecorder.resume(root, recorder.run_id)
+                if restarted.state.jobs[0].state == 'succeeded':
+                    break
+            time.sleep(.05)
+        else:
+            raise AssertionError('detached worker did not finish after caller restart')
+        assert 'KNOWN_FINAL' in receipt['summary']
+        assert supervisor.deliver_terminal(restarted, 'job-1', receipt) == receipt
+        assert supervisor.deliver_terminal(restarted, 'job-1', receipt) is None
+        events = [row['type'] for row in restarted.events]
+        assert events.count('job.started') == 1
+        assert events.count('job.succeeded') == 1
+        assert events.count('tool.result_delivered') == 1
+    finally:
+        if caller.poll() is None:
+            caller.kill()
+            caller.wait(timeout=2)
+
+
+def test_detached_job_cancel_signal_writes_one_terminal_receipt(tmp_path):
+    import threading
+    import time
+    fixture = Path(__file__).resolve().parents[1] / 'tools/fixtures/delayed_job.py'
+    recorder = _executing_job_recorder(tmp_path / 'journal', 'run-detached-cancel')
+    supervisor = DelayedJobSupervisor(tmp_path / 'jobs')
+    cancel = tmp_path / 'cancel'
+    timer = threading.Timer(.2, lambda: cancel.touch())
+    timer.start()
+    try:
+        receipt, recorder = supervisor.run_detached(
+            recorder, tool_call_id='tool-1', job_id='job-1', attempt=1,
+            session_id='session-1', argv=[sys.executable, str(fixture),
+                '--steps', '30', '--delay-ms', '100'], timeout_s=5,
+            cwd=tmp_path, cancel_path=cancel)
+    finally:
+        timer.join(timeout=2)
+    assert receipt['status'] == 'cancelled'
+    assert recorder.state.jobs[0].state == 'cancelled'
+    assert supervisor.deliver_terminal(recorder, 'job-1', receipt) == receipt
 
 
 def test_delayed_job_rejects_early_commit_stale_attempt_and_duplicate_terminal():

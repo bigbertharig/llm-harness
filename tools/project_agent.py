@@ -18,6 +18,7 @@ from jsonschema.validators import validator_for
 
 from child_policy import (MAX_FINALIZATION_STEPS, MAX_MODEL_STEPS, MAX_TOOL_BATCH_CALLS, MAX_TOOL_ERRORS,
                           ToolBudget, validate_request)
+from harness_core.jobs import DelayedJobSupervisor
 from harness_core import (DocumentDriverError, MCPResultError, RunRecorder, admit_evidence,
                           MAX_PROVIDER_RETRIES, ProviderFailure, cancellable_backoff,
                           decide_provider_retry,
@@ -31,6 +32,12 @@ from workspace_read_mcp import TOOLS as WORKSPACE_TOOL_DEFINITIONS
 from workspace_git_mcp import TOOLS as WORKSPACE_GIT_TOOL_DEFINITIONS
 from workspace_coding_mcp import TOOLS as WORKSPACE_CODING_TOOL_DEFINITIONS
 
+
+WORKSPACE_JOB_TOOL_DEFINITION = {'name': 'run_workspace_job',
+     'description': 'Run one operator-configured delayed job by name. The Harness waits for its terminal receipt and returns the bounded result.',
+     'inputSchema': {'type': 'object', 'properties': {
+         'name': {'type': 'string', 'minLength': 1, 'maxLength': 60}},
+         'required': ['name'], 'additionalProperties': False}}
 
 WORKSPACE_TOOLS = ('list_workspace_files', 'find_workspace_files',
                    'read_workspace_file', 'read_workspace_document_chunk',
@@ -320,7 +327,8 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
               journal_root: Path | None = None,
               retry_wait=time.sleep,
               complete=_completion, provider: dict | None = None, run_id: str | None = None, input_source=None,
-              tool_selector=None, prior_turns=None, context_policy='agent') -> dict:
+              tool_selector=None, prior_turns=None, context_policy='agent',
+              delayed_jobs: dict | None = None) -> dict:
     """Run a bounded direct loop and return a model-neutral execution receipt."""
     if type(max_tokens) is not int or not 1 <= max_tokens <= MAX_AGENT_OUTPUT_TOKENS:
         raise ValueError(f'max_tokens must be between 1 and {MAX_AGENT_OUTPUT_TOKENS}')
@@ -333,6 +341,18 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
             raise ValueError('tool-free run cannot have a tool server')
     elif not isinstance(tool_server, dict) or not tool_server.get('tools'):
         raise ValueError('tool profile requires an allowlisted tool server')
+    if delayed_jobs is not None:
+        if (tool_profile != 'workspace_coding' or journal_root is None
+                or not isinstance(delayed_jobs, dict)):
+            raise ValueError('delayed jobs require workspace_coding and a durable journal root')
+        for job_name, config in delayed_jobs.items():
+            if (not isinstance(job_name, str) or not job_name or len(job_name) > 60
+                    or not isinstance(config, dict) or set(config) != {'argv', 'timeout_s'}
+                    or not isinstance(config['argv'], list) or not config['argv']
+                    or not all(isinstance(arg, str) and arg for arg in config['argv'])
+                    or not isinstance(config['timeout_s'], (int, float))
+                    or config['timeout_s'] <= 0):
+                raise ValueError('invalid delayed job configuration')
     if context_policy not in ('agent', 'conversation'):
         raise ValueError('invalid context policy')
     if tool_selector not in (None, 'jev') and not callable(tool_selector):
@@ -759,6 +779,9 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                 budget.before_call()
                 validate_request(tool_profile, name, arguments, workspace_root)
                 _validate_tool_arguments(tool_server, name, arguments)
+                if name == 'run_workspace_job' and (
+                        delayed_jobs is None or arguments['name'] not in delayed_jobs):
+                    raise ValueError('delayed job is not configured')
                 recorder.emit('tool.validated', tool_call_id=call_id, payload={})
                 recorder.emit('tool.approved', tool_call_id=call_id,
                               approval_id=f'profile-{tool_profile}',
@@ -778,15 +801,33 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                               payload={'reason': type(exc).__name__})
                 break
             recorder.emit('tool.executing', tool_call_id=call_id, payload={})
+            job_receipt = None
             try:
-                result = call_tool(tool_server, name, arguments,
-                                   timeout=min(45, max(1, remaining - 5)))
+                if name == 'run_workspace_job':
+                    config = delayed_jobs[arguments['name']]
+                    supervisor = DelayedJobSupervisor(Path(journal_root) / 'jobs')
+                    job_receipt, recorder = supervisor.run_detached(
+                        recorder, tool_call_id=call_id, job_id=uuid4().hex,
+                        attempt=1, session_id=conversation_id or recorder.run_id,
+                        argv=config['argv'], cwd=workspace_root,
+                        timeout_s=min(config['timeout_s'], max(0.1, remaining - 5)),
+                        cancel_path=cancel_path)
+                    job_evidence = {key: job_receipt.get(key) for key in
+                                    ('status', 'exit_code', 'summary', 'receipt_ref', 'log_ref')}
+                    job_evidence['name'] = arguments['name']
+                    result = {'content': [{'type': 'text', 'text': json.dumps(job_evidence)}],
+                              'structuredContent': job_evidence,
+                              'isError': job_receipt['status'] != 'succeeded'}
+                else:
+                    result = call_tool(tool_server, name, arguments,
+                                       timeout=min(45, max(1, remaining - 5)))
             except Exception as exc:
                 error = f'tool call failed: {type(exc).__name__}: {exc}'
                 recorder.emit('tool.uncertain', tool_call_id=call_id,
                               payload={'reason': type(exc).__name__})
                 break
-            receipt_ref = f'mcp:{tool_server["name"]}:{call_id}'
+            receipt_ref = (job_receipt['receipt_ref'] if job_receipt else
+                           f'mcp:{tool_server["name"]}:{call_id}')
             recorder.emit('tool.committed', tool_call_id=call_id,
                           payload={'argument_digest': argument_digest,
                                    'receipt_ref': receipt_ref})
@@ -817,6 +858,9 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
             tool_calls.append({'tool': name, 'arguments': arguments, 'is_error': is_error,
                                'result_shape': result_shape,
                                'evidence': _evidence_metadata(name, driver_evidence)})
+            if name == 'run_workspace_job' and isinstance(driver_evidence, dict):
+                tool_calls[-1]['job_status'] = driver_evidence.get('status')
+                tool_calls[-1]['exit_code'] = driver_evidence.get('exit_code')
             if name == 'run_workspace_check' and isinstance(driver_evidence, dict):
                 tool_calls[-1]['exit_code'] = driver_evidence.get('exit_code')
             admitted = admit_evidence({'source': profile_contract.evidence_source,
@@ -830,6 +874,8 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                 workspace_revision += 1
             if is_error:
                 tool_errors += 1
+                if name == 'run_workspace_job':
+                    tools_enabled = False
                 break
             try:
                 followup = next_document_request(name, arguments, driver_evidence,
@@ -865,9 +911,14 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
         else:
             messages.append({'role': 'assistant', 'content': answer})
         if evidence_batch[-1]['result'] and tool_calls[-1]['is_error']:
-            feedback = ('The tool rejected the request. Correct only that request if essential; '
-                        'otherwise report the limitation. Tool result:\n' +
-                        evidence_batch[-1]['_rendered'][:4000])
+            if evidence_batch[-1]['tool'] == 'run_workspace_job':
+                feedback = ('The delayed job reached a terminal failure. Do not run it again. '
+                            'Report its actual status and exit code now. Tool result:\n' +
+                            evidence_batch[-1]['_rendered'][:4000])
+            else:
+                feedback = ('The tool rejected the request. Correct only that request if essential; '
+                            'otherwise report the limitation. Tool result:\n' +
+                            evidence_batch[-1]['_rendered'][:4000])
         else:
             feedback = ('Validated tool results:\n' +
                         '\n'.join(row['_rendered'] for row in evidence_batch)[:160000] +
@@ -987,6 +1038,7 @@ def main() -> int:
     parser.add_argument('--tool-selector', choices=['model', 'jev'], default='model')
     parser.add_argument('--workspace-root', type=Path)
     parser.add_argument('--checks-file', type=Path, help='Operator-configured named checks for workspace_coding')
+    parser.add_argument('--jobs-file', type=Path, help='Operator-configured named delayed jobs for workspace_coding')
     parser.add_argument('--max-tokens', type=int, default=1024)
     parser.add_argument('--timeout', type=int, default=180)
     parser.add_argument('--max-tool-calls', type=int, default=12)
@@ -1010,10 +1062,12 @@ def main() -> int:
                    '--root', os.fspath(args.workspace_root.resolve(strict=True))]
         if args.checks_file:
             command.extend(['--checks', os.fspath(args.checks_file.resolve(strict=True))])
+        definitions = [*WORKSPACE_CODING_TOOL_DEFINITIONS]
+        if args.jobs_file:
+            definitions.append(WORKSPACE_JOB_TOOL_DEFINITION)
         server = {'name': 'workspace_coding',
-                  'tools': [item['name'] for item in WORKSPACE_CODING_TOOL_DEFINITIONS],
-                  'definitions': WORKSPACE_CODING_TOOL_DEFINITIONS,
-                  'command': command}
+                  'tools': [item['name'] for item in definitions],
+                  'definitions': definitions, 'command': command}
     elif args.tool_profile == 'workspace_git':
         if args.workspace_root is None:
             parser.error('--workspace-root is required for workspace_git')
@@ -1030,7 +1084,8 @@ def main() -> int:
                         timeout_s=args.timeout, max_tool_calls=args.max_tool_calls,
                         tool_selector=None if args.tool_selector == 'model' else 'jev',
                         cancel_path=args.out.with_suffix('.cancel'),
-                        journal_root=args.out.parent / (args.out.stem + '-journal'))
+                        journal_root=args.out.parent / (args.out.stem + '-journal'),
+                        delayed_jobs=json.loads(args.jobs_file.read_text()) if args.jobs_file else None)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(receipt, indent=2) + '\n')
     print(json.dumps(receipt, indent=2))

@@ -468,6 +468,41 @@ class ProjectAgentTests(unittest.TestCase):
         self.assertTrue(result['limits']['output_limit_hit'])
         self.assertEqual(result['model_steps'], 3)
 
+    def test_operator_configured_delayed_job_reaches_model_once(self):
+        fixture = Path(__file__).resolve().parents[1] / 'tools/fixtures/delayed_job.py'
+        definitions = [project_agent.WORKSPACE_JOB_TOOL_DEFINITION]
+        server = {'name': 'workspace_coding', 'tools': ['run_workspace_job'],
+                  'definitions': definitions, 'command': ['unused']}
+        for suffix, extra, expected_status in [
+                ('success', ['--steps', '2', '--marker', 'KNOWN_FINAL'], 'succeeded'),
+                ('failure', ['--steps', '1', '--exit-code', '7'], 'failed')]:
+            replies = iter([packet(json.dumps({
+                'name': 'mcp__workspace_coding__run_workspace_job',
+                'arguments': {'name': 'trial'}})), packet('Reported terminal result.')])
+            seen = []
+            def complete(_gateway, _route, messages, _max_tokens, _timeout, _key, _tools):
+                seen.append(list(messages))
+                return next(replies)
+            with tempfile.TemporaryDirectory() as temp, patch(
+                    'project_agent.fetch_ready_roster', return_value=READY):
+                root = Path(temp)
+                result = project_agent.run_agent(
+                    gateway='http://gateway', route='gpu-rig/test',
+                    expected_model='test:1b', prompt='run trial', agent_type='coding',
+                    tool_profile='workspace_coding', tool_server=server,
+                    workspace_root=root, journal_root=root / 'journal',
+                    delayed_jobs={'trial': {'argv': [sys.executable, str(fixture), *extra],
+                                            'timeout_s': 5}},
+                    complete=complete, context_policy='conversation')
+                self.assertEqual(result['tool_call_summary'][0]['job_status'], expected_status)
+                self.assertEqual(result['model_steps'], 2)
+                recorded = project_agent.RunRecorder.resume(root / 'journal', result['run']['run_id'])
+                self.assertEqual(recorded.state.jobs[0].state, expected_status)
+                self.assertEqual(len(list((root / 'journal' / 'jobs').glob('*/attempt-1.json'))), 1)
+                self.assertEqual(sum(e['type'] == 'tool.result_delivered'
+                                     for e in recorded.events), 1)
+                self.assertIn(expected_status, seen[1][-1]['content'])
+
     def test_executes_allowlisted_tool_then_requires_final_answer(self):
         replies = iter([packet(json.dumps({'name': 'mcp__workspace_read__read_workspace_file',
                                            'arguments': {'path': 'README.md', 'start_line': 1,

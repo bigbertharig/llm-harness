@@ -31,6 +31,7 @@ TOOL_PROFILES = {
         "read_workspace_document_chunk", "search_workspace_text",
         "get_workspace_git_status", "get_workspace_git_diff",
         "replace_workspace_text", "write_workspace_file", "run_workspace_check",
+        "run_workspace_job",
     }), "repository", requires_workspace=True, permits_writes=True),
     "google_workspace": ToolProfile("google_workspace", frozenset({
         "search_mail", "read_mail", "send_email", "search_drive", "read_drive_text",

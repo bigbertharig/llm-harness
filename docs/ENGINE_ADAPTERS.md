@@ -72,7 +72,12 @@ service. Each run carries the dropdown's selected ready route/model and selected
 workspace; the service admits any currently ready model only when
 `allow_ready_routes` is configured, and permits only explicitly configured
 workspace roots. `workspace_coding` is an operator-configured grant for guarded
-edits and named checks. Gateway keeps the conversation, browser workbench and cloud
+edits, named checks, and optional named delayed jobs. Delayed jobs require a
+durable journal root and an operator-supplied argv/timeout allowlist; models
+may select only a name. A detached worker writes the terminal receipt if the
+Harness caller exits while a job is running. A restarted caller can reconcile
+that receipt once, but automatic continuation of the interrupted model turn is
+still pending. Gateway keeps the conversation, browser workbench and cloud
 coding engines; Harness owns the local coding run and durable tool journal. The
 same Harness service handles different ready local models without a per-model copy.
 

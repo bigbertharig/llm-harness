@@ -116,7 +116,8 @@ class DelayedJobSupervisor:
 
     def run(self, recorder: RunRecorder, *, tool_call_id: str, job_id: str,
             attempt: int, session_id: str, argv: Sequence[str], timeout_s: float,
-            cancel_requested: Callable[[], bool] | None = None) -> dict:
+            cancel_requested: Callable[[], bool] | None = None,
+            cwd: Path | str | None = None) -> dict:
         """Supervise an already-approved delayed tool without model polling."""
         if not isinstance(session_id, str) or not session_id:
             raise ValueError("session_id is required")
@@ -145,7 +146,7 @@ class DelayedJobSupervisor:
             try:
                 process = subprocess.Popen(
                     list(argv), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT, start_new_session=True)
+                    stderr=subprocess.STDOUT, start_new_session=True, cwd=cwd)
                 assert process.stdout is not None
                 selector = selectors.DefaultSelector()
                 selector.register(process.stdout, selectors.EVENT_READ)
@@ -224,6 +225,43 @@ class DelayedJobSupervisor:
         recorder.emit(f"job.{status}", job_id=job_id,
                       payload={"attempt": attempt, "receipt_ref": os.fspath(receipt_path)})
         return receipt
+
+    def run_detached(self, recorder: RunRecorder, *, tool_call_id: str, job_id: str,
+                     attempt: int, session_id: str, argv: Sequence[str], timeout_s: float,
+                     cwd: Path | str, cancel_path: Path | str | None = None) -> tuple[dict, RunRecorder]:
+        """Let an independent worker own the subprocess and durable job events.
+
+        If the caller disappears, the worker continues to a terminal receipt. A
+        restarted caller can reconcile that receipt without launching a second job.
+        """
+        _log_path, receipt_path = self._paths(job_id, attempt)
+        config_path = receipt_path.with_name(f"attempt-{attempt}.worker.json")
+        if receipt_path.exists() or _log_path.exists() or config_path.exists():
+            raise JournalError("job attempt already has durable artifacts")
+        _atomic_json(config_path, {
+            "journal_root": os.fspath(recorder.journal.root.resolve()), "run_id": recorder.run_id,
+            "jobs_root": os.fspath(self.root.resolve()), "tool_call_id": tool_call_id,
+            "job_id": job_id, "attempt": attempt, "session_id": session_id,
+            "argv": list(argv), "timeout_s": timeout_s, "cwd": os.fspath(Path(cwd).resolve()),
+            "cancel_path": os.fspath(Path(cancel_path).resolve()) if cancel_path else None,
+        })
+        worker = subprocess.Popen(
+            [os.sys.executable, os.fspath(Path(__file__).resolve().parents[1] /
+                                           "delayed_job_worker.py"), os.fspath(config_path)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True)
+        deadline = time.monotonic() + timeout_s + 5
+        while time.monotonic() < deadline:
+            durable = self.read_receipt(job_id, attempt)
+            if durable is not None:
+                refreshed = RunRecorder.resume(recorder.journal.root, recorder.run_id)
+                job = next((row for row in refreshed.state.jobs if row.identifier == job_id), None)
+                if job is not None and job.state == durable["status"]:
+                    return durable, refreshed
+            if worker.poll() is not None:
+                raise JournalError("detached job worker exited without a terminal journal event")
+            time.sleep(0.05)
+        raise JournalError("detached job worker did not publish a terminal receipt on time")
 
     def deliver_terminal(self, recorder: RunRecorder, job_id: str, receipt: dict) -> dict | None:
         """Advance a terminal job through tool commit, persistence, and one delivery."""
