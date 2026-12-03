@@ -503,6 +503,47 @@ class ProjectAgentTests(unittest.TestCase):
                                      for e in recorded.events), 1)
                 self.assertIn(expected_status, seen[1][-1]['content'])
 
+    def test_delayed_job_final_checkpoint_recovers_without_repeating_model(self):
+        fixture = Path(__file__).resolve().parents[1] / 'tools/fixtures/delayed_job.py'
+        server = {'name': 'workspace_coding', 'tools': ['run_workspace_job'],
+                  'definitions': [project_agent.WORKSPACE_JOB_TOOL_DEFINITION],
+                  'command': ['unused']}
+        replies = iter([packet(json.dumps({
+            'name': 'mcp__workspace_coding__run_workspace_job',
+            'arguments': {'name': 'trial'}})), packet('Final answer from the job.')])
+        def complete(*_args):
+            return next(replies)
+        original_emit = project_agent.RunRecorder.emit
+        def interrupted_emit(self, event_type, **kwargs):
+            if event_type == 'run.succeeded':
+                raise RuntimeError('caller stopped before terminal journal event')
+            return original_emit(self, event_type, **kwargs)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            journal = root / 'journal'
+            with patch('project_agent.fetch_ready_roster', return_value=READY), \
+                 patch.object(project_agent.RunRecorder, 'emit', interrupted_emit):
+                with self.assertRaisesRegex(RuntimeError, 'caller stopped'):
+                    project_agent.run_agent(
+                        gateway='http://gateway', route='gpu-rig/test',
+                        expected_model='test:1b', prompt='run trial', agent_type='coding',
+                        tool_profile='workspace_coding', tool_server=server,
+                        workspace_root=root, journal_root=journal, run_id='final-edge',
+                        delayed_jobs={'trial': {'argv': [sys.executable, str(fixture),
+                            '--steps', '1'], 'timeout_s': 5}},
+                        complete=complete, context_policy='conversation')
+            def no_model(*_args):
+                raise AssertionError('the final answer was already checkpointed')
+            recovered = project_agent.resume_delayed_job(
+                journal_root=journal, run_id='final-edge', gateway='http://gateway',
+                route='gpu-rig/test', expected_model='test:1b', prompt='run trial',
+                complete=no_model)
+            self.assertEqual(recovered['answer'], 'Final answer from the job.')
+            self.assertEqual(recovered['run']['phase'], 'succeeded')
+            recorded = project_agent.RunRecorder.resume(journal, 'final-edge')
+            self.assertEqual(sum(e['type'] == 'job.started' for e in recorded.events), 1)
+            self.assertEqual(sum(e['type'] == 'run.succeeded' for e in recorded.events), 1)
+
     def test_executes_allowlisted_tool_then_requires_final_answer(self):
         replies = iter([packet(json.dumps({'name': 'mcp__workspace_read__read_workspace_file',
                                            'arguments': {'path': 'README.md', 'start_line': 1,

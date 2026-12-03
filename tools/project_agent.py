@@ -18,7 +18,8 @@ from jsonschema.validators import validator_for
 
 from child_policy import (MAX_FINALIZATION_STEPS, MAX_MODEL_STEPS, MAX_TOOL_BATCH_CALLS, MAX_TOOL_ERRORS,
                           ToolBudget, validate_request)
-from harness_core.jobs import DelayedJobSupervisor
+from harness_core.jobs import (DelayedJobSupervisor, read_job_continuation,
+                               write_job_continuation)
 from harness_core import (DocumentDriverError, MCPResultError, RunRecorder, admit_evidence,
                           MAX_PROVIDER_RETRIES, ProviderFailure, cancellable_backoff,
                           decide_provider_retry,
@@ -351,7 +352,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                     or not isinstance(config['argv'], list) or not config['argv']
                     or not all(isinstance(arg, str) and arg for arg in config['argv'])
                     or not isinstance(config['timeout_s'], (int, float))
-                    or config['timeout_s'] <= 0):
+                    or not 0 < config['timeout_s'] <= MAX_AGENT_TIMEOUT_SECONDS):
                 raise ValueError('invalid delayed job configuration')
     if context_policy not in ('agent', 'conversation'):
         raise ValueError('invalid context policy')
@@ -427,6 +428,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     started = time.monotonic()
     recorder = RunRecorder(journal_root, run_id=run_id, conversation_id=conversation_id)
     recorder.emit('run.started', payload={'engine': 'big-bertha-project-agent'})
+    job_continuation_written = False
     compaction = None
     if isinstance(context_length, int) and context_length > 0:
         tokenizer_path = ready.get('tokenizer_path') if provider is None else None
@@ -806,8 +808,25 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                 if name == 'run_workspace_job':
                     config = delayed_jobs[arguments['name']]
                     supervisor = DelayedJobSupervisor(Path(journal_root) / 'jobs')
+                    job_id = uuid4().hex
+                    write_job_continuation(journal_root, recorder.run_id, {
+                        'schema': 'harness-job-continuation/1', 'run_id': recorder.run_id,
+                        'job_id': job_id, 'tool_call_id': call_id,
+                        'tool_name': name, 'job_name': arguments['name'],
+                        'job_timeout_s': config['timeout_s'],
+                        'route': route, 'model': expected_model,
+                        'messages': messages,
+                        'assistant_message': packet['choices'][0]['message'] if native_requests
+                                             else {'role': 'assistant', 'content': answer},
+                        'native_delivery_id': delivery_id if native_requests else None,
+                        'prior_tool_calls': tool_calls, 'prior_steps': steps,
+                        'prior_model_calls': model_calls,
+                        'max_tokens': max_tokens, 'context_policy': context_policy,
+                        'prompt': prompt,
+                    })
+                    job_continuation_written = True
                     job_receipt, recorder = supervisor.run_detached(
-                        recorder, tool_call_id=call_id, job_id=uuid4().hex,
+                        recorder, tool_call_id=call_id, job_id=job_id,
                         attempt=1, session_id=conversation_id or recorder.run_id,
                         argv=config['argv'], cwd=workspace_root,
                         timeout_s=min(config['timeout_s'], max(0.1, remaining - 5)),
@@ -968,6 +987,14 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     verification = coding_verification(tool_calls) if tool_profile == 'workspace_coding' else None
     if not error and verification and verification['status'] == 'stale_after_write':
         error = 'post-edit verification is stale; the check ran before the final edit'
+    if job_continuation_written:
+        continuation = read_job_continuation(journal_root, recorder.run_id)
+        continuation['final'] = {
+            'answer': answer, 'error': error, 'tool_call_summary': tool_calls,
+            'model_call_receipts': model_calls, 'steps': steps,
+            'finish_reason': steps[-1].get('finish_reason') if steps else None,
+        }
+        write_job_continuation(journal_root, recorder.run_id, continuation)
     if recorder.state.phase == 'running':
         if error == 'cancelled':
             recorder.emit('run.cancelled', payload={'reason': error})
@@ -1025,6 +1052,141 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
             'tool_schema_repair_attempted': schema_repair_attempted,
             'truncation_repair_attempted': truncation_repair_attempted,
             'verification_repair_attempted': verification_repair_attempted}
+
+
+def resume_delayed_job(*, journal_root: Path, run_id: str, gateway: str,
+                       route: str, expected_model: str, prompt: str,
+                       provider: dict | None = None, timeout_s: int = 180,
+                       cancel_path: Path | None = None, complete=_completion,
+                       **_settings) -> dict:
+    """Continue one interrupted model turn from its durable delayed-job result.
+
+    This path never dispatches a tool. If the detached worker is still active it
+    waits for that attempt's terminal receipt; an absent attempt fails closed.
+    """
+    checkpoint = read_job_continuation(journal_root, run_id)
+    if (checkpoint.get('route') != route or checkpoint.get('model') != expected_model
+            or checkpoint.get('prompt') != prompt):
+        raise ValueError('delayed-job continuation identity does not match the task')
+    recorder = RunRecorder.resume(journal_root, run_id)
+    supervisor = DelayedJobSupervisor(Path(journal_root) / 'jobs')
+    job_id = checkpoint['job_id']
+    tool_id = checkpoint['tool_call_id']
+    job = next((row for row in recorder.state.jobs if row.identifier == job_id), None)
+    if job is None:
+        raise ValueError('delayed job was never started; dispatch remains uncertain')
+    deadline = time.monotonic() + min(timeout_s, checkpoint['job_timeout_s'] + 5)
+    while job.state == 'active' and time.monotonic() < deadline:
+        time.sleep(.1)
+        recorder = RunRecorder.resume(journal_root, run_id)
+        job = next(row for row in recorder.state.jobs if row.identifier == job_id)
+    if job.state == 'active':
+        raise ValueError('delayed job has no terminal receipt; do not resubmit')
+    receipt = supervisor.read_receipt(job_id, job.attempt)
+    if receipt is None or receipt['status'] != job.state or job.tool_call_id != tool_id:
+        raise ValueError('terminal delayed-job receipt does not match the journal')
+    supervisor.deliver_terminal(recorder, job_id, receipt)
+
+    def finish(final):
+        if recorder.state.phase == 'running':
+            if recorder.state.active_model_step_id is not None:
+                recorder.emit('model.completed',
+                              model_step_id=recorder.state.active_model_step_id,
+                              payload={'finish_reason': final.get('finish_reason') or 'stop'})
+            failure = final.get('error')
+            if failure == 'cancelled':
+                recorder.emit('run.cancelled', payload={'reason': failure})
+            elif failure == 'timeout':
+                recorder.emit('run.timed_out', payload={'reason': failure})
+            elif failure:
+                recorder.emit('run.failed', payload={'reason': failure})
+            else:
+                recorder.emit('run.succeeded', payload={'reason': 'completed'})
+        return {'engine': 'big-bertha-project-agent', 'engine_version': 2,
+                'route': route, 'model': expected_model, 'tool_profile': 'workspace_coding',
+                'answer': final.get('answer'), 'error': final.get('error'),
+                'run': recorder.receipt(),
+                'tool_call_summary': final.get('tool_call_summary', []),
+                'tool_calls': len(final.get('tool_call_summary', [])),
+                'model_call_receipts': final.get('model_call_receipts', []),
+                'model_steps': len(final.get('steps', [])),
+                'steps': final.get('steps', []),
+                'recovered_from_delayed_job': True}
+
+    if checkpoint.get('final') is not None:
+        return finish(checkpoint['final'])
+    if cancel_path and cancel_path.exists():
+        final = {'answer': '', 'error': 'cancelled',
+                 'tool_call_summary': checkpoint.get('prior_tool_calls', []),
+                 'model_call_receipts': checkpoint.get('prior_model_calls', []),
+                 'steps': checkpoint.get('prior_steps', []), 'finish_reason': 'stop'}
+        checkpoint['final'] = final
+        write_job_continuation(journal_root, run_id, checkpoint)
+        return finish(final)
+
+    api_key = os.environ.get('LLM_GATEWAY_API_KEY')
+    if provider is None:
+        roster = fetch_ready_roster(gateway, api_key)
+        ready = next((row for row in roster['data'] if row['id'] == route), None)
+        if ready is None or ready['model'] != expected_model:
+            raise ValueError('requested route/model is not in the ready roster')
+    else:
+        from harness_core.providers import validate_direct_provider
+        validate_direct_provider(provider, gateway, route, expected_model)
+        api_key = os.environ.get(provider.get('api_key_env', 'HARNESS_PROVIDER_API_KEY'))
+        if complete is _completion:
+            from functools import partial
+            complete = partial(_completion, require_ready=False)
+
+    evidence = {key: receipt.get(key) for key in
+                ('status', 'exit_code', 'summary', 'receipt_ref', 'log_ref')}
+    evidence['name'] = checkpoint['job_name']
+    admitted = admit_evidence({'source': 'repository',
+                               'origin': f'delayed-job/{job_id}/{tool_id}',
+                               'content': evidence})
+    rendered = render_evidence(admitted)
+    messages = list(checkpoint['messages'])
+    messages.append(checkpoint['assistant_message'])
+    native_id = checkpoint.get('native_delivery_id')
+    if native_id:
+        messages.append({'role': 'tool', 'tool_call_id': native_id, 'content': rendered})
+    else:
+        messages.append({'role': 'user', 'content':
+                         'The delayed job reached its terminal result. Do not run it again. '
+                         'Report its actual status and exit code and answer the task now.\n' + rendered})
+    if receipt['status'] != 'succeeded':
+        messages.append({'role': 'user', 'content':
+                         'The job failed or was stopped. Do not claim success or request another tool.'})
+    messages.append({'role': 'user', 'content':
+                     'RESTART CONTINUATION: The tool phase is complete. Answer now from the '
+                     'terminal result; no tools are available.'})
+    model_step_id = recorder.state.active_model_step_id
+    if model_step_id is None:
+        model_step_id = f'model-recovered-{len(recorder.state.completed_model_steps) + 1}'
+        recorder.emit('model.started', model_step_id=model_step_id,
+                      payload={'route': route})
+    packet = complete(gateway, route, messages, checkpoint['max_tokens'],
+                      timeout_s, api_key, [])
+    answer = _message_text(packet).strip()
+    choice = packet['choices'][0]
+    finish_reason = choice.get('finish_reason')
+    if (not answer or finish_reason in ('length', 'tool_calls') or
+            parse_requests(answer, {'name': 'workspace_coding'},
+                           ['run_workspace_job'], max_calls=1)):
+        raise ValueError('recovered model turn did not produce a complete final answer')
+    job_row = {'tool': 'run_workspace_job', 'arguments': {'name': checkpoint['job_name']},
+               'is_error': receipt['status'] != 'succeeded',
+               'job_status': receipt['status'], 'exit_code': receipt.get('exit_code')}
+    steps = [*checkpoint.get('prior_steps', []),
+             {'step': len(checkpoint.get('prior_steps', [])) + 1,
+              'finish_reason': finish_reason, 'answer_bytes': len(answer.encode())}]
+    final = {'answer': answer, 'error': None,
+             'tool_call_summary': [*checkpoint.get('prior_tool_calls', []), job_row],
+             'model_call_receipts': steps, 'steps': steps,
+             'finish_reason': finish_reason or 'stop'}
+    checkpoint['final'] = final
+    write_job_continuation(journal_root, run_id, checkpoint)
+    return finish(final)
 
 
 def main() -> int:

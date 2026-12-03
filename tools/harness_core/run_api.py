@@ -76,10 +76,11 @@ def bind_workspace(value, root):
 
 
 class RunAPI:
-    def __init__(self, root, engine, configuration):
+    def __init__(self, root, engine, configuration, recovery_engine=None):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.engine = engine
+        self.recovery_engine = recovery_engine
         self.configuration = configuration
         self.workers = {}
         self.lock = threading.Lock()
@@ -89,7 +90,7 @@ class RunAPI:
               CREATE TABLE IF NOT EXISTS inputs (id TEXT PRIMARY KEY, run TEXT, mode TEXT, content TEXT, applied INTEGER DEFAULT 0);
             """)
             # Restart cannot prove whether the previous worker dispatched a write.
-            db.execute("UPDATE runs SET state='reconciliation_required' WHERE state='running'")
+            db.execute("UPDATE runs SET state='reconciliation_required' WHERE state IN ('running','recovering')")
 
     def connect(self):
         return sqlite3.connect(self.root / 'runs.sqlite3', timeout=10)
@@ -212,7 +213,18 @@ class RunAPI:
         with self.lock:
             state = self.status(run_id)['state']
             if state == 'reconciliation_required':
-                raise ValueError('interrupted dispatch requires reconciliation; automatic replay refused')
+                if self.recovery_engine is None:
+                    raise ValueError('interrupted dispatch requires reconciliation; automatic replay refused')
+                with self.connect() as db:
+                    changed = db.execute(
+                        "UPDATE runs SET state='recovering' WHERE id=? AND state='reconciliation_required'",
+                        (run_id,)).rowcount
+                if changed:
+                    thread = threading.Thread(target=self.execute_recovery,
+                                              args=(run_id,), daemon=True)
+                    self.workers[run_id] = thread
+                    thread.start()
+                return self.status(run_id)
             if state != 'queued':
                 return self.status(run_id)
             thread = threading.Thread(target=self.execute, args=(run_id,), daemon=True)
@@ -280,6 +292,33 @@ class RunAPI:
                     break
                 parent_id = prior_task.get('parent_run_id')
         return _merge_file_refs(refs)
+
+    def execute_recovery(self, run_id):
+        """Resume only a checkpointed delayed job; never replay its dispatch."""
+        with self.connect() as db:
+            row = db.execute('SELECT task FROM runs WHERE id=?', (run_id,)).fetchone()
+        if row is None:
+            return
+        task = json.loads(row[0])
+        try:
+            settings = {k: v for k, v in self.configuration.items()
+                        if k not in ('allowed_profiles', 'tool_servers',
+                                     'allow_ready_routes', 'allowed_workspace_roots')}
+            for key in ('prompt', 'route', 'expected_model', 'timeout_s'):
+                if key in task:
+                    settings[key] = task[key]
+            receipt = self.recovery_engine(
+                **settings, run_id=run_id, journal_root=self.root / 'journals',
+                cancel_path=self.root / (run_id + '.cancel'))
+            receipt['file_references'] = _receipt_file_reads(receipt, run_id,
+                                                              task.get('prompt'))
+            state = receipt['run']['phase']
+        except Exception as exc:
+            receipt = {'error': type(exc).__name__, 'message': str(exc)}
+            state = 'reconciliation_required'
+        with self.connect() as db:
+            db.execute('UPDATE runs SET state=?,receipt=? WHERE id=?',
+                       (state, json.dumps(receipt), run_id))
 
     def execute(self, run_id):
         with self.connect() as db:
@@ -377,7 +416,9 @@ class RunAPI:
             try:
                 from .recorder import RunRecorder
                 journal = RunRecorder.resume(self.root / 'journals', run_id)
-                if any(tool.state in ('executing', 'uncertain') for tool in journal.state.tools):
+                if (any(tool.state in ('executing', 'uncertain')
+                        for tool in journal.state.tools)
+                        or (journal.state.phase == 'running' and journal.state.jobs)):
                     state = 'reconciliation_required'
                 receipt['run'] = journal.receipt()
             except Exception:

@@ -64,6 +64,54 @@ def _atomic_json(path: Path, value: dict) -> None:
         os.close(directory_fd)
 
 
+def write_job_continuation(root: Path | str, run_id: str, payload: dict) -> Path:
+    """Persist private model context before a delayed job can be dispatched."""
+    if not isinstance(run_id, str) or not _IDENTIFIER.fullmatch(run_id):
+        raise ValueError("run_id is not safe for a continuation path")
+    if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > 2 * 1024 * 1024:
+        raise JournalError("delayed-job continuation exceeds the private checkpoint limit")
+    directory = Path(root) / "continuations"
+    _safe_directory(directory)
+    path = directory / f"{run_id}.json"
+    _atomic_json(path, payload)
+    return path
+
+
+def read_job_continuation(root: Path | str, run_id: str) -> dict:
+    if not isinstance(run_id, str) or not _IDENTIFIER.fullmatch(run_id):
+        raise ValueError("run_id is not safe for a continuation path")
+    path = Path(root) / "continuations" / f"{run_id}.json"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 2 * 1024 * 1024:
+        raise JournalError("delayed-job continuation is unavailable or unsafe")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise JournalError("delayed-job continuation is invalid") from exc
+    if (not isinstance(value, dict) or value.get("schema") != "harness-job-continuation/1"
+            or value.get("run_id") != run_id
+            or not isinstance(value.get("job_id"), str)
+            or not _IDENTIFIER.fullmatch(value["job_id"])
+            or not isinstance(value.get("tool_call_id"), str)
+            or not value["tool_call_id"]
+            or not isinstance(value.get("job_name"), str)
+            or not value["job_name"]
+            or not isinstance(value.get("messages"), list)
+            or len(value["messages"]) > 1000
+            or not all(isinstance(item, dict) for item in value["messages"])
+            or not isinstance(value.get("assistant_message"), dict)
+            or type(value.get("max_tokens")) is not int
+            or not 1 <= value["max_tokens"] <= 4096
+            or not isinstance(value.get("job_timeout_s"), (int, float))
+            or not 0 < value["job_timeout_s"] <= 600
+            or not isinstance(value.get("prior_tool_calls"), list)
+            or not isinstance(value.get("prior_steps"), list)
+            or not isinstance(value.get("prior_model_calls"), list)
+            or (value.get("final") is not None and
+                not isinstance(value["final"], dict))):
+        raise JournalError("delayed-job continuation does not match the run")
+    return value
+
+
 class DelayedJobSupervisor:
     """Run one owned argv process and publish one durable terminal receipt."""
 

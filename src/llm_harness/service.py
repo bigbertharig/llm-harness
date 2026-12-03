@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from harness_core.run_api import RunAPI, SCHEMA
-from project_agent import run_agent
+from project_agent import (WORKSPACE_JOB_TOOL_DEFINITION, run_agent,
+                           resume_delayed_job)
 
 
 def handler(api, token):
@@ -82,17 +83,23 @@ def main():
                    '--root', '{workspace_root}']
         if coding.get('checks_file'):
             command.extend(['--checks', str(Path(coding['checks_file']).resolve(strict=True))])
+        definitions = [*CODING_TOOLS]
+        if coding.get('jobs_file'):
+            jobs_file = Path(coding['jobs_file']).resolve(strict=True)
+            config['delayed_jobs'] = json.loads(jobs_file.read_text())
+            definitions.append(WORKSPACE_JOB_TOOL_DEFINITION)
         config.setdefault('allowed_profiles', ['none']).append('workspace_coding')
         config.setdefault('tool_servers', {})['workspace_coding'] = {
             'name': 'workspace_coding',
-            'tools': [item['name'] for item in CODING_TOOLS],
-            'definitions': CODING_TOOLS,
+            'tools': [item['name'] for item in definitions],
+            'definitions': definitions,
             'command': command,
         }
     args.state.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (args.state / 'service.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        api = RunAPI(args.state, run_agent, config)
+        api = RunAPI(args.state, run_agent, config,
+                     recovery_engine=resume_delayed_job)
         ThreadingHTTPServer((args.bind,args.port),handler(api,token)).serve_forever()
 
 if __name__ == '__main__': main()

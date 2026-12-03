@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import time
 from pathlib import Path
 import sys
 import pytest
@@ -55,3 +58,161 @@ def test_execution_stable_ids_events_and_bounded_grants(tmp_path):
     assert api.events(run,0)['events'][0]['sequence']==1
     with pytest.raises(ValueError,match='cursor'): api.events(run,4)
     assert RunAPI(tmp_path,engine,{}).status(run)['state']=='succeeded'
+
+
+def test_run_api_recovers_pending_delayed_job_and_resumes_model(tmp_path):
+    from project_agent import (WORKSPACE_JOB_TOOL_DEFINITION, run_agent,
+                               resume_delayed_job)
+    from harness_core.journal import EventJournal
+    fixture = Path(__file__).resolve().parents[1] / 'tools/fixtures/delayed_job.py'
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    root = tmp_path / 'state'
+    server = {'name': 'workspace_coding', 'tools': ['run_workspace_job'],
+              'definitions': [WORKSPACE_JOB_TOOL_DEFINITION], 'command': ['unused']}
+    config = {'gateway': 'http://provider', 'route': '/fake-model.gguf',
+              'expected_model': 'fake:1b',
+              'provider': {'schema': 'harness-direct-provider/1',
+                           'route': '/fake-model.gguf', 'model': 'fake:1b',
+                           'context_length': 8192, 'output_limit': 512},
+              'allowed_profiles': ['none', 'workspace_coding'],
+              'allowed_workspace_roots': [str(workspace)],
+              'tool_servers': {'workspace_coding': server},
+              'delayed_jobs': {'trial': {'argv': [sys.executable, str(fixture),
+                  '--steps', '15', '--delay-ms', '100', '--marker', 'RESTART_MARKER_83'],
+                  'timeout_s': 5}}}
+    config_file = tmp_path / 'config.json'
+    config_file.write_text(json.dumps(config))
+    api = RunAPI(root, run_agent, config, recovery_engine=resume_delayed_job)
+    task = {'schema': SCHEMA, 'request_id': 'restart-job-1',
+            'prompt': 'Call run_workspace_job with name trial once, then report its marker.',
+            'agent_type': 'coding', 'tool_profile': 'workspace_coding',
+            'workspace_root': str(workspace), 'context_policy': 'conversation'}
+    run_id = api.submit(task)['run_id']
+    child = tmp_path / 'run_child.py'
+    child.write_text('''import json,sys
+from pathlib import Path
+from harness_core.run_api import RunAPI
+from project_agent import run_agent
+
+def fake(_gateway,_route,messages,_cap,_timeout,_key,_tools):
+    text=json.dumps(messages)
+    answer=('Recovered RESTART_MARKER_83 from the completed job.'
+            if 'RESTART_MARKER_83' in text else
+            json.dumps({'name':'mcp__workspace_coding__run_workspace_job',
+                        'arguments':{'name':'trial'}}))
+    return {'choices':[{'message':{'role':'assistant','content':answer},
+                        'finish_reason':'stop'}],'usage':{}}
+config=json.loads(Path(sys.argv[2]).read_text())
+config['complete']=fake
+RunAPI(Path(sys.argv[1]),run_agent,config).execute(sys.argv[3])
+''')
+    env = dict(os.environ)
+    env['PYTHONPATH'] = str(Path(__file__).resolve().parents[1] / 'tools')
+    caller = subprocess.Popen([sys.executable, str(child), str(root),
+                               str(config_file), run_id], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 8
+        journal = EventJournal(root / 'journals', run_id)
+        while time.monotonic() < deadline:
+            if journal.path.exists():
+                events, state = journal.read()
+                if any(e['type'] == 'job.started' for e in events):
+                    break
+            if caller.poll() is not None:
+                raise AssertionError('Harness caller exited before delayed job started')
+            time.sleep(.02)
+        else:
+            raise AssertionError('delayed job did not start')
+        caller.kill()
+        caller.wait(timeout=2)
+        attempts = {'count': 0}
+        def fake(_gateway,_route,messages,_cap,_timeout,_key,_tools):
+            assert 'RESTART_MARKER_83' in json.dumps(messages)
+            attempts['count'] += 1
+            if attempts['count'] == 1:
+                raise RuntimeError('temporary provider failure')
+            return {'choices':[{'message':{'role':'assistant',
+                'content':'Recovered RESTART_MARKER_83 from the completed job.'},
+                'finish_reason':'stop'}],'usage':{}}
+        resumed_config = dict(config, complete=fake)
+        resumed = RunAPI(root, run_agent, resumed_config,
+                         recovery_engine=resume_delayed_job)
+        assert resumed.status(run_id)['state'] == 'reconciliation_required'
+        assert resumed.resume(run_id)['state'] in ('recovering', 'succeeded')
+        while time.monotonic() < deadline:
+            status = resumed.status(run_id)
+            if status['state'] == 'reconciliation_required':
+                break
+            time.sleep(.05)
+        assert status['state'] == 'reconciliation_required', status
+        assert attempts['count'] == 1
+        assert resumed.resume(run_id)['state'] in ('recovering', 'succeeded')
+        while time.monotonic() < deadline:
+            status = resumed.status(run_id)
+            if status['state'] in ('succeeded', 'failed', 'reconciliation_required'):
+                break
+            time.sleep(.05)
+        assert status['state'] == 'succeeded', status
+        assert attempts['count'] == 2
+        assert 'RESTART_MARKER_83' in status['receipt']['answer']
+        events, state = journal.read()
+        kinds = [e['type'] for e in events]
+        assert kinds.count('job.started') == 1
+        assert kinds.count('job.succeeded') == 1
+        assert kinds.count('tool.result_delivered') == 1
+        assert kinds.count('run.succeeded') == 1
+        assert resumed.resume(run_id)['state'] == 'succeeded'
+    finally:
+        if caller.poll() is None:
+            caller.kill()
+            caller.wait(timeout=2)
+
+
+def test_recovery_refuses_checkpoint_without_proven_job_attempt(tmp_path):
+    from project_agent import run_agent, resume_delayed_job
+    from harness_core.jobs import write_job_continuation
+    config = {'gateway': 'http://provider', 'route': '/fake-model.gguf',
+              'expected_model': 'fake:1b',
+              'provider': {'schema': 'harness-direct-provider/1',
+                           'route': '/fake-model.gguf', 'model': 'fake:1b',
+                           'context_length': 8192, 'output_limit': 512}}
+    api = RunAPI(tmp_path, run_agent, config, recovery_engine=resume_delayed_job)
+    task = {'schema': SCHEMA, 'request_id': 'unproven', 'prompt': 'run job'}
+    run_id = api.submit(task)['run_id']
+    with api.connect() as db:
+        db.execute("UPDATE runs SET state='running' WHERE id=?", (run_id,))
+    recorder = RunRecorder(tmp_path / 'journals', run_id)
+    recorder.emit('run.started', payload={})
+    recorder.emit('model.started', model_step_id='model-1', payload={})
+    recorder.emit('model.completed', model_step_id='model-1',
+                  payload={'finish_reason': 'tool_calls'})
+    digest = 'a' * 64
+    recorder.emit('tool.proposed', tool_call_id='tool-1',
+                  payload={'name': 'run_workspace_job', 'argument_digest': digest})
+    recorder.emit('tool.validated', tool_call_id='tool-1', payload={})
+    recorder.emit('tool.approved', tool_call_id='tool-1',
+                  approval_id='profile-workspace_coding', payload={})
+    recorder.emit('tool.executing', tool_call_id='tool-1', payload={})
+    write_job_continuation(tmp_path / 'journals', run_id, {
+        'schema': 'harness-job-continuation/1', 'run_id': run_id,
+        'job_id': 'unstarted-job', 'tool_call_id': 'tool-1',
+        'job_name': 'trial', 'job_timeout_s': 2,
+        'route': '/fake-model.gguf', 'model': 'fake:1b',
+        'prompt': 'run job', 'messages': [], 'assistant_message': {},
+        'max_tokens': 512, 'prior_tool_calls': [], 'prior_steps': [],
+        'prior_model_calls': []})
+    restarted = RunAPI(tmp_path, run_agent, config,
+                       recovery_engine=resume_delayed_job)
+    assert restarted.status(run_id)['state'] == 'reconciliation_required'
+    restarted.resume(run_id)
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        status = restarted.status(run_id)
+        if status['state'] == 'reconciliation_required':
+            break
+        time.sleep(.02)
+    assert status['state'] == 'reconciliation_required'
+    assert 'never started' in status['receipt']['message']
+    assert [e['type'] for e in restarted.events(run_id)['events']].count('job.started') == 0

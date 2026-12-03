@@ -75,9 +75,12 @@ workspace roots. `workspace_coding` is an operator-configured grant for guarded
 edits, named checks, and optional named delayed jobs. Delayed jobs require a
 durable journal root and an operator-supplied argv/timeout allowlist; models
 may select only a name. A detached worker writes the terminal receipt if the
-Harness caller exits while a job is running. A restarted caller can reconcile
-that receipt once, but automatic continuation of the interrupted model turn is
-still pending. Gateway keeps the conversation, browser workbench and cloud
+Harness caller exits while a job is running. RunAPI can resume a checkpointed
+run from that receipt, then ask the selected ready model for a final answer
+without dispatching the job again. Recovery fails closed if no job attempt was
+proven or the selected model is unavailable. The service accepts an optional
+`workspace_coding.jobs_file` in its operator configuration; the file maps job
+names to fixed `argv` and `timeout_s` values and is not model input. Gateway keeps the conversation, browser workbench and cloud
 coding engines; Harness owns the local coding run and durable tool journal. The
 same Harness service handles different ready local models without a per-model copy.
 
