@@ -88,6 +88,36 @@ def _completion(gateway: str, route: str, messages: list[dict], max_tokens: int,
     return packet
 
 
+def _tokenize_context(gateway: str, route: str, path: str, rows: list[dict],
+                      api_key: str | None) -> int:
+    """Count content with the ready route tokenizer, plus chat-frame headroom."""
+    headers = {'Accept': 'application/json', 'Content-Type': 'application/json',
+               'X-Require-Ready': 'true'}
+    if api_key:
+        headers['Authorization'] = 'Bearer ' + api_key
+    content = '\n'.join(f"{row['role']}: {row['content']}" for row in rows)
+    body = json.dumps({'model': route, 'content': content}).encode()
+    request = Request(gateway.rstrip('/') + path, data=body, headers=headers, method='POST')
+    with urlopen(request, timeout=120) as response:
+        packet = json.load(response)
+    tokens = packet.get('tokens') if isinstance(packet, dict) else None
+    if not isinstance(tokens, list):
+        raise AgentLoopError('ready route tokenizer returned no tokens')
+    # /tokenize counts the text, not the chat template. Leave room for role
+    # delimiters and the assistant prefix, then reserve output separately.
+    return len(tokens) + 16 * len(rows) + 32
+
+
+def _validate_compaction_summary(summary: str, transcript: str) -> None:
+    """Fail closed on degenerate summaries before replacing durable turns."""
+    words = summary.split()
+    if (len(words) < 4 or len(summary.strip()) < 20 or
+            len(set(word.casefold().strip('.,:;!?') for word in words)) < 3):
+        raise ValueError('compaction summary lost task state')
+    if len(summary.encode('utf-8')) >= len(transcript.encode('utf-8')):
+        raise ValueError('compaction summary did not shrink')
+
+
 def _message_text(packet: dict) -> str:
     content = packet['choices'][0].get('message', {}).get('content')
     if isinstance(content, str):
@@ -379,7 +409,10 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     recorder.emit('run.started', payload={'engine': 'big-bertha-project-agent'})
     compaction = None
     if isinstance(context_length, int) and context_length > 0:
+        tokenizer_path = ready.get('tokenizer_path') if provider is None else None
         def context_cost(rows):
+            if tokenizer_path:
+                return _tokenize_context(gateway, route, tokenizer_path, rows, api_key)
             return sum((len(row['content'].encode('utf-8')) + 2) // 3 + 16
                        for row in rows)
         reserve = max_tokens + max(256, context_length // 20)
@@ -422,9 +455,9 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                                       timeout_s, api_key, [])
                     summary = _message_text(packet).strip()
                     finish = packet['choices'][0].get('finish_reason')
-                    if (not summary or finish == 'length' or
-                            len(summary.encode('utf-8')) >= len(transcript.encode('utf-8'))):
+                    if not summary or finish == 'length':
                         raise ValueError('compaction summary is incomplete or did not shrink')
+                    _validate_compaction_summary(summary, transcript)
                     rebuilt = ([{'role': 'system', 'content': system},
                                 {'role': 'user', 'content': 'Earlier conversation checkpoint'},
                                 {'role': 'assistant', 'content': summary}] +
