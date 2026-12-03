@@ -487,6 +487,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                              'compaction could not fit it')
     budget = ToolBudget(max_tool_calls)
     attempted: set[str] = set()
+    workspace_revision = 0
     tool_calls: list[dict] = []
     steps: list[dict] = []
     model_calls: list[dict] = []
@@ -494,6 +495,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     repair_attempted = False
     schema_repair_attempted = False
     truncation_repair_attempted = False
+    verification_repair_attempted = False
     tool_errors = 0
     tools_enabled = bool(tool_server)
     answer = ''
@@ -505,6 +507,16 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     max_model_steps = max_tool_steps + MAX_FINALIZATION_STEPS
     max_model_attempts = max_model_steps + MAX_PROVIDER_RETRIES
     provider_retries = 0
+
+    def tool_fingerprint(name: str, arguments: dict) -> str:
+        # A fresh read, diff, or check after a successful edit is new evidence.
+        # Mutating calls retain their original fingerprint to prevent replay.
+        revision = workspace_revision if name in {
+            'read_workspace_file', 'read_workspace_document_chunk',
+            'search_workspace_text', 'list_workspace_files', 'find_workspace_files',
+            'get_workspace_git_status', 'get_workspace_git_diff',
+            'run_workspace_check'} else 0
+        return json.dumps((name, arguments, revision), sort_keys=True)
 
     def digest_request(name: str, arguments: dict) -> str:
         normalized = json.dumps({'name': name, 'arguments': arguments}, sort_keys=True,
@@ -676,7 +688,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                       payload={'finish_reason': canonical_finish})
         pending = []
         for name, arguments in requests:
-            fingerprint = json.dumps((name, arguments), sort_keys=True)
+            fingerprint = tool_fingerprint(name, arguments)
             if fingerprint not in attempted:
                 pending.append((name, arguments, fingerprint,
                                 native_ids.get((name, json.dumps(arguments, sort_keys=True)))))
@@ -701,6 +713,18 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
             break
         if not pending:
             if any(not row['is_error'] for row in tool_calls):
+                post_edit = (coding_verification(tool_calls)
+                             if tool_profile == 'workspace_coding' else None)
+                if (post_edit and post_edit['status'] == 'stale_after_write' and
+                        not verification_repair_attempted and
+                        budget.calls < budget.max_calls and logical_step < max_tool_steps):
+                    verification_repair_attempted = True
+                    messages.append({'role': 'assistant', 'content': answer})
+                    messages.append({'role': 'user', 'content':
+                        'POST-EDIT CHECK REPAIR: The only workspace check ran before the final edit. '
+                        'It cannot verify the edited file. Run the configured check again now, '
+                        'then report its actual exit code. Do not claim it passed without a tool result.'})
+                    continue
                 if apply_terminal_policy(logical_step, choice.get('finish_reason')) == 'repair':
                     continue
                 break
@@ -802,6 +826,8 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
             evidence_batch.append({'tool': name, 'arguments': arguments, 'result': evidence,
                                    '_call_id': call_id, '_delivery_id': delivery_id,
                                    '_rendered': render_evidence(admitted)})
+            if not is_error and name in {'replace_workspace_text', 'write_workspace_file'}:
+                workspace_revision += 1
             if is_error:
                 tool_errors += 1
                 break
@@ -812,7 +838,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                 post_delivery_error = str(exc)
                 break
             if followup is not None:
-                followup_fingerprint = json.dumps((name, followup), sort_keys=True)
+                followup_fingerprint = tool_fingerprint(name, followup)
                 if followup_fingerprint in attempted:
                     post_delivery_error = 'complete-document driver made no cursor progress'
                     break
@@ -888,6 +914,9 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     if (tool_server and context_policy == 'agent' and not error and
             not any(not row['is_error'] for row in tool_calls)):
         error = 'model did not execute an allowed tool'
+    verification = coding_verification(tool_calls) if tool_profile == 'workspace_coding' else None
+    if not error and verification and verification['status'] == 'stale_after_write':
+        error = 'post-edit verification is stale; the check ran before the final edit'
     if recorder.state.phase == 'running':
         if error == 'cancelled':
             recorder.emit('run.cancelled', payload={'reason': error})
@@ -898,7 +927,6 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
         else:
             recorder.emit('run.succeeded', payload={'reason': 'completed'})
     duration = round(time.monotonic() - started, 2)
-    verification = coding_verification(tool_calls) if tool_profile == 'workspace_coding' else None
     return {'engine': 'big-bertha-project-agent', 'engine_version': 2,
             'task_contract_version': CONTRACT_VERSION,
             'route': route, 'model': expected_model, 'tool_profile': tool_profile,
@@ -944,7 +972,8 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
             'tool_batch_limit': MAX_TOOL_BATCH_CALLS,
             'tool_format_repair_attempted': repair_attempted,
             'tool_schema_repair_attempted': schema_repair_attempted,
-            'truncation_repair_attempted': truncation_repair_attempted}
+            'truncation_repair_attempted': truncation_repair_attempted,
+            'verification_repair_attempted': verification_repair_attempted}
 
 
 def main() -> int:

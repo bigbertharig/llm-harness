@@ -15,7 +15,8 @@
       "tests/test_engine_adapter.py",
       "tests/test_jev_tool_selector.py",
       "tests/test_compaction_failure_contract.py",
-      "tests/test_file_reference_freshness.py"
+      "tests/test_file_reference_freshness.py",
+      "tests/test_post_edit_verification_repair.py"
     ]
   },
   "local_tools": {
