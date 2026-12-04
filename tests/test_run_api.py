@@ -60,16 +60,24 @@ def test_execution_stable_ids_events_and_bounded_grants(tmp_path):
     assert RunAPI(tmp_path,engine,{}).status(run)['state']=='succeeded'
 
 
-def test_run_api_recovers_pending_delayed_job_and_resumes_model(tmp_path):
-    from project_agent import (WORKSPACE_JOB_TOOL_DEFINITION, run_agent,
+@pytest.mark.parametrize('native', [False, True])
+def test_run_api_recovers_pending_delayed_job_and_resumes_model(tmp_path, native):
+    from project_agent import (WORKSPACE_JOB_TOOL_DEFINITION,
+                               WORKSPACE_CODING_TOOL_DEFINITIONS, run_agent,
                                resume_delayed_job)
     from harness_core.journal import EventJournal
     fixture = Path(__file__).resolve().parents[1] / 'tools/fixtures/delayed_job.py'
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
+    (workspace / 'note.txt').write_text('AFTER_READ_MARKER_44')
     root = tmp_path / 'state'
-    server = {'name': 'workspace_coding', 'tools': ['run_workspace_job'],
-              'definitions': [WORKSPACE_JOB_TOOL_DEFINITION], 'command': ['unused']}
+    read_definition = next(row for row in WORKSPACE_CODING_TOOL_DEFINITIONS
+                           if row['name'] == 'read_workspace_file')
+    server = {'name': 'workspace_coding',
+              'tools': ['run_workspace_job', 'read_workspace_file'],
+              'definitions': [WORKSPACE_JOB_TOOL_DEFINITION, read_definition],
+              'command': [sys.executable, str(Path(__file__).resolve().parents[1] /
+                          'tools/workspace_coding_mcp.py'), '--root', '{workspace_root}']}
     config = {'gateway': 'http://provider', 'route': '/fake-model.gguf',
               'expected_model': 'fake:1b',
               'provider': {'schema': 'harness-direct-provider/1',
@@ -97,12 +105,21 @@ from project_agent import run_agent
 
 def fake(_gateway,_route,messages,_cap,_timeout,_key,_tools):
     text=json.dumps(messages)
-    answer=('Recovered RESTART_MARKER_83 from the completed job.'
-            if 'RESTART_MARKER_83' in text else
-            json.dumps({'name':'mcp__workspace_coding__run_workspace_job',
-                        'arguments':{'name':'trial'}}))
-    return {'choices':[{'message':{'role':'assistant','content':answer},
-                        'finish_reason':'stop'}],'usage':{}}
+    if 'RESTART_MARKER_83' in text:
+        message={'role':'assistant','content':'Recovered RESTART_MARKER_83.'}
+        finish='stop'
+    elif sys.argv[4] == '1':
+        message={'role':'assistant','content':'',
+                 'tool_calls':[{'id':'job_call_1','type':'function',
+                     'function':{'name':'mcp__workspace_coding__run_workspace_job',
+                                 'arguments':json.dumps({'name':'trial'})}}]}
+        finish='tool_calls'
+    else:
+        message={'role':'assistant','content':json.dumps({
+            'name':'mcp__workspace_coding__run_workspace_job',
+            'arguments':{'name':'trial'}})}
+        finish='stop'
+    return {'choices':[{'message':message,'finish_reason':finish}],'usage':{}}
 config=json.loads(Path(sys.argv[2]).read_text())
 config['complete']=fake
 RunAPI(Path(sys.argv[1]),run_agent,config).execute(sys.argv[3])
@@ -110,7 +127,7 @@ RunAPI(Path(sys.argv[1]),run_agent,config).execute(sys.argv[3])
     env = dict(os.environ)
     env['PYTHONPATH'] = str(Path(__file__).resolve().parents[1] / 'tools')
     caller = subprocess.Popen([sys.executable, str(child), str(root),
-                               str(config_file), run_id], env=env,
+                               str(config_file), run_id, str(int(native))], env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + 8
@@ -129,13 +146,29 @@ RunAPI(Path(sys.argv[1]),run_agent,config).execute(sys.argv[3])
         caller.wait(timeout=2)
         attempts = {'count': 0}
         def fake(_gateway,_route,messages,_cap,_timeout,_key,_tools):
-            assert 'RESTART_MARKER_83' in json.dumps(messages)
+            context = json.dumps(messages)
+            assert 'RESTART_MARKER_83' in context
             attempts['count'] += 1
             if attempts['count'] == 1:
                 raise RuntimeError('temporary provider failure')
-            return {'choices':[{'message':{'role':'assistant',
-                'content':'Recovered RESTART_MARKER_83 from the completed job.'},
-                'finish_reason':'stop'}],'usage':{}}
+            if 'AFTER_READ_MARKER_44' not in context:
+                if native:
+                    message = {'role':'assistant','content':'',
+                        'tool_calls':[{'id':'read_call_1','type':'function',
+                            'function':{'name':'mcp__workspace_coding__read_workspace_file',
+                                        'arguments':json.dumps({'path':'note.txt'})}}]}
+                    finish = 'tool_calls'
+                else:
+                    message = {'role':'assistant','content':json.dumps({
+                        'name':'mcp__workspace_coding__read_workspace_file',
+                        'arguments':{'path':'note.txt'}})}
+                    finish = 'stop'
+            else:
+                message = {'role':'assistant', 'content':
+                           'Recovered RESTART_MARKER_83; read AFTER_READ_MARKER_44.'}
+                finish = 'stop'
+            return {'choices':[{'message':message, 'finish_reason':finish}],
+                    'usage':{}}
         resumed_config = dict(config, complete=fake)
         resumed = RunAPI(root, run_agent, resumed_config,
                          recovery_engine=resume_delayed_job)
@@ -155,13 +188,15 @@ RunAPI(Path(sys.argv[1]),run_agent,config).execute(sys.argv[3])
                 break
             time.sleep(.05)
         assert status['state'] == 'succeeded', status
-        assert attempts['count'] == 2
-        assert 'RESTART_MARKER_83' in status['receipt']['answer']
+        assert attempts['count'] == 3
+        assert 'AFTER_READ_MARKER_44' in status['receipt']['answer']
+        assert [row['tool'] for row in status['receipt']['tool_call_summary']] == [
+            'run_workspace_job', 'read_workspace_file']
         events, state = journal.read()
         kinds = [e['type'] for e in events]
         assert kinds.count('job.started') == 1
         assert kinds.count('job.succeeded') == 1
-        assert kinds.count('tool.result_delivered') == 1
+        assert kinds.count('tool.result_delivered') == 2
         assert kinds.count('run.succeeded') == 1
         assert resumed.resume(run_id)['state'] == 'succeeded'
     finally:

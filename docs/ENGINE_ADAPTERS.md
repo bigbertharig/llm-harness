@@ -167,7 +167,10 @@ cancellation or resume if claimed. An adapter must report unsupported capabiliti
 than emulate them silently or call a partial run fully equivalent. Claiming full substitution
 additionally requires malformed/duplicate-call, budget, prompt-injection, complete-document,
 compaction, transport-failure, uncertain-write/reconciliation, and restart-recovery tests.
-Matched live trials can then evaluate quality, latency, and cost separately.
+The owned Harness now resumes the ordinary bounded tool loop after a proven delayed-job
+receipt, including a second tool request; its deterministic text and native fixtures cover
+this path. A later unrelated tool dispatch without a checkpoint still requires manual
+reconciliation. Matched live trials can then evaluate quality, latency, and cost separately.
 
 The six archived harnesses remain deletion-safe research inputs. Integrate one only when a
 real use case justifies its adapter and maintenance cost. Our owned Harness remains the

@@ -329,7 +329,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
               retry_wait=time.sleep,
               complete=_completion, provider: dict | None = None, run_id: str | None = None, input_source=None,
               tool_selector=None, prior_turns=None, context_policy='agent',
-              delayed_jobs: dict | None = None) -> dict:
+              delayed_jobs: dict | None = None, _resume_state: dict | None = None) -> dict:
     """Run a bounded direct loop and return a model-neutral execution receipt."""
     if type(max_tokens) is not int or not 1 <= max_tokens <= MAX_AGENT_OUTPUT_TOKENS:
         raise ValueError(f'max_tokens must be between 1 and {MAX_AGENT_OUTPUT_TOKENS}')
@@ -426,11 +426,13 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     # keep their shorter default, but may compact when they actually grow.
     context_length = ready.get('context_length')
     started = time.monotonic()
-    recorder = RunRecorder(journal_root, run_id=run_id, conversation_id=conversation_id)
-    recorder.emit('run.started', payload={'engine': 'big-bertha-project-agent'})
-    job_continuation_written = False
+    recorder = (RunRecorder.resume(journal_root, run_id) if _resume_state is not None
+                else RunRecorder(journal_root, run_id=run_id, conversation_id=conversation_id))
+    if _resume_state is None:
+        recorder.emit('run.started', payload={'engine': 'big-bertha-project-agent'})
+    job_continuation_written = _resume_state is not None
     compaction = None
-    if isinstance(context_length, int) and context_length > 0:
+    if _resume_state is None and isinstance(context_length, int) and context_length > 0:
         tokenizer_path = ready.get('tokenizer_path') if provider is None else None
         def context_cost(rows):
             if tokenizer_path:
@@ -529,6 +531,32 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     max_model_steps = max_tool_steps + MAX_FINALIZATION_STEPS
     max_model_attempts = max_model_steps + MAX_PROVIDER_RETRIES
     provider_retries = 0
+    first_attempt = 1
+    if _resume_state is not None:
+        messages = list(_resume_state['messages'])
+        steps = list(_resume_state['steps'])
+        model_calls = list(_resume_state['model_calls'])
+        tool_calls = list(_resume_state['tool_calls'])
+        budget_state = _resume_state['tool_budget']
+        if (budget_state.get('max_calls') != max_tool_calls
+                or not 0 <= budget_state.get('calls', -1) <= max_tool_calls
+                or not 0 <= budget_state.get('result_bytes', -1) <= budget.receipt()['max_total_bytes']):
+            raise ValueError('invalid resumed tool budget')
+        budget.calls = budget_state['calls']
+        budget.result_bytes = budget_state['result_bytes']
+        attempted = set(_resume_state['attempted'])
+        workspace_revision = _resume_state.get('workspace_revision', 0)
+        tool_errors = _resume_state.get('tool_errors', 0)
+        tools_enabled = bool(tool_server) and not _resume_state.get('job_is_error', False)
+        first_attempt = max(_resume_state['next_attempt'],
+                            len(recorder.state.completed_model_steps) + 1)
+        if (type(first_attempt) is not int or first_attempt < 2
+                or first_attempt > max_model_attempts):
+            raise ValueError('invalid resumed model attempt')
+        if budget.calls >= budget.max_calls or len(steps) >= max_tool_steps:
+            tools_enabled = False
+        if recorder.state.phase != 'running':
+            raise ValueError('resumed run is already terminal')
 
     def tool_fingerprint(name: str, arguments: dict) -> str:
         # A fresh read, diff, or check after a successful edit is new evidence.
@@ -581,7 +609,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                                                        else child_task_envelope(text))})
         return True
 
-    for step_number in range(1, max_model_attempts + 1):
+    for step_number in range(first_attempt, max_model_attempts + 1):
         if cancel_path and cancel_path.exists():
             error = 'cancelled'
             break
@@ -639,6 +667,13 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                                    'error_code': failure['error_code']})
             remaining_after = timeout_s - (time.monotonic() - started)
             decision = decide_provider_retry(exc, provider_retries, remaining_after)
+            if _resume_state is not None and decision.action not in ('retry', 'timeout'):
+                # Keep the durable job result reconcilable when continuation's
+                # provider fails; a later resume uses a fresh model step ID.
+                continuation = read_job_continuation(journal_root, recorder.run_id)
+                continuation.setdefault('recovery_model_calls', []).append(failure)
+                write_job_continuation(journal_root, recorder.run_id, continuation)
+                raise
             if decision.action == 'retry':
                 recorder.emit('retry.scheduled', payload={
                     'reason': decision.reason, 'delay_s': decision.delay_s})
@@ -821,6 +856,11 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                         'native_delivery_id': delivery_id if native_requests else None,
                         'prior_tool_calls': tool_calls, 'prior_steps': steps,
                         'prior_model_calls': model_calls,
+                        'tool_budget': budget.receipt(), 'attempted': sorted(attempted),
+                        'workspace_revision': workspace_revision,
+                        'tool_errors': tool_errors, 'next_attempt': step_number + 1,
+                        'max_tool_calls': max_tool_calls,
+                        'tool_names': list(tool_server['tools']),
                         'max_tokens': max_tokens, 'context_policy': context_policy,
                         'prompt': prompt,
                     })
@@ -1061,8 +1101,8 @@ def resume_delayed_job(*, journal_root: Path, run_id: str, gateway: str,
                        **_settings) -> dict:
     """Continue one interrupted model turn from its durable delayed-job result.
 
-    This path never dispatches a tool. If the detached worker is still active it
-    waits for that attempt's terminal receipt; an absent attempt fails closed.
+    The existing job is never redispatched. After its terminal receipt is
+    delivered, the ordinary bounded agent loop may request further tools.
     """
     checkpoint = read_job_continuation(journal_root, run_id)
     if (checkpoint.get('route') != route or checkpoint.get('model') != expected_model
@@ -1124,69 +1164,96 @@ def resume_delayed_job(*, journal_root: Path, run_id: str, gateway: str,
         write_job_continuation(journal_root, run_id, checkpoint)
         return finish(final)
 
-    api_key = os.environ.get('LLM_GATEWAY_API_KEY')
-    if provider is None:
-        roster = fetch_ready_roster(gateway, api_key)
-        ready = next((row for row in roster['data'] if row['id'] == route), None)
-        if ready is None or ready['model'] != expected_model:
-            raise ValueError('requested route/model is not in the ready roster')
-    else:
-        from harness_core.providers import validate_direct_provider
-        validate_direct_provider(provider, gateway, route, expected_model)
-        api_key = os.environ.get(provider.get('api_key_env', 'HARNESS_PROVIDER_API_KEY'))
-        if complete is _completion:
-            from functools import partial
-            complete = partial(_completion, require_ready=False)
+    earlier_tools = [row for row in recorder.state.tools if row.identifier != tool_id]
+    if (len(earlier_tools) != len(checkpoint.get('prior_tool_calls', [])) or
+            any(row.state != 'result_delivered' for row in earlier_tools)):
+        raise ValueError('later tool dispatch is uncertain; automatic replay refused')
+    tool_server = _settings.get('tool_server')
+    workspace_root = _settings.get('workspace_root')
+    if (not isinstance(tool_server, dict) or
+            'run_workspace_job' not in tool_server.get('tools', []) or
+            workspace_root is None):
+        raise ValueError('recovery requires the original workspace coding tool grant')
+    if checkpoint.get('max_tool_calls', 12) != _settings.get('max_tool_calls', 12):
+        raise ValueError('recovered tool budget differs from the original run')
+    if ('tool_names' in checkpoint and
+            checkpoint['tool_names'] != tool_server.get('tools')):
+        raise ValueError('recovered tool grant differs from the original run')
+    if checkpoint.get('context_policy', 'agent') != _settings.get('context_policy', 'agent'):
+        raise ValueError('recovered context policy differs from the original run')
 
     evidence = {key: receipt.get(key) for key in
                 ('status', 'exit_code', 'summary', 'receipt_ref', 'log_ref')}
     evidence['name'] = checkpoint['job_name']
+    normalized = normalize_mcp_result({
+        'content': [{'type': 'text', 'text': json.dumps(evidence)}],
+        'structuredContent': evidence,
+        'isError': receipt['status'] != 'succeeded'})
     admitted = admit_evidence({'source': 'repository',
                                'origin': f'delayed-job/{job_id}/{tool_id}',
-                               'content': evidence})
+                               'content': normalized.evidence})
     rendered = render_evidence(admitted)
+    budget = ToolBudget(checkpoint.get('max_tool_calls', 12))
+    saved_budget = checkpoint.get('tool_budget', {})
+    budget.calls = saved_budget.get('calls', len(checkpoint.get('prior_tool_calls', [])))
+    budget.result_bytes = saved_budget.get('result_bytes', 0)
+    budget.record(normalized.evidence)
     messages = list(checkpoint['messages'])
     messages.append(checkpoint['assistant_message'])
     native_id = checkpoint.get('native_delivery_id')
     if native_id:
         messages.append({'role': 'tool', 'tool_call_id': native_id, 'content': rendered})
     else:
+        feedback = ('The delayed job reached a terminal failure. Do not run it again. '
+                    'Report its actual status and exit code now. Tool result:\n' + rendered
+                    if receipt['status'] != 'succeeded' else
+                    'Validated tool results:\n' + rendered +
+                    '\nAnswer the original task now if this is sufficient. Request only essential '
+                    'additional evidence and never repeat a completed call.')
+        messages.append({'role': 'user', 'content': feedback})
+    max_tool_steps = min(budget.max_calls, MAX_MODEL_STEPS)
+    if budget.calls >= budget.max_calls or len(checkpoint['prior_steps']) >= max_tool_steps:
         messages.append({'role': 'user', 'content':
-                         'The delayed job reached its terminal result. Do not run it again. '
-                         'Report its actual status and exit code and answer the task now.\n' + rendered})
-    if receipt['status'] != 'succeeded':
-        messages.append({'role': 'user', 'content':
-                         'The job failed or was stopped. Do not claim success or request another tool.'})
-    messages.append({'role': 'user', 'content':
-                     'RESTART CONTINUATION: The tool phase is complete. Answer now from the '
-                     'terminal result; no tools are available.'})
-    model_step_id = recorder.state.active_model_step_id
-    if model_step_id is None:
-        model_step_id = f'model-recovered-{len(recorder.state.completed_model_steps) + 1}'
-        recorder.emit('model.started', model_step_id=model_step_id,
-                      payload={'route': route})
-    packet = complete(gateway, route, messages, checkpoint['max_tokens'],
-                      timeout_s, api_key, [])
-    answer = _message_text(packet).strip()
-    choice = packet['choices'][0]
-    finish_reason = choice.get('finish_reason')
-    if (not answer or finish_reason in ('length', 'tool_calls') or
-            parse_requests(answer, {'name': 'workspace_coding'},
-                           ['run_workspace_job'], max_calls=1)):
-        raise ValueError('recovered model turn did not produce a complete final answer')
-    job_row = {'tool': 'run_workspace_job', 'arguments': {'name': checkpoint['job_name']},
+                         'TOOL BUDGET EXHAUSTED: Answer from the evidence already returned. '
+                         'Do not request another tool.'})
+    job_row = {'tool': 'run_workspace_job',
+               'arguments': {'name': checkpoint['job_name']},
                'is_error': receipt['status'] != 'succeeded',
-               'job_status': receipt['status'], 'exit_code': receipt.get('exit_code')}
-    steps = [*checkpoint.get('prior_steps', []),
-             {'step': len(checkpoint.get('prior_steps', [])) + 1,
-              'finish_reason': finish_reason, 'answer_bytes': len(answer.encode())}]
-    final = {'answer': answer, 'error': None,
-             'tool_call_summary': [*checkpoint.get('prior_tool_calls', []), job_row],
-             'model_call_receipts': steps, 'steps': steps,
-             'finish_reason': finish_reason or 'stop'}
-    checkpoint['final'] = final
-    write_job_continuation(journal_root, run_id, checkpoint)
-    return finish(final)
+               'result_shape': normalized.shape,
+               'evidence': _evidence_metadata('run_workspace_job',
+                                              normalized.driver_evidence),
+               'job_status': receipt['status'], 'exit_code': receipt.get('exit_code'),
+               'provenance': admitted.metadata()}
+    steps = list(checkpoint['prior_steps'])
+    model_calls = [*checkpoint['prior_model_calls'],
+                   *checkpoint.get('recovery_model_calls', [])]
+    if steps:
+        steps[-1] = dict(steps[-1], tool_calls=1)
+    if steps:
+        for index in range(len(model_calls) - 1, -1, -1):
+            if model_calls[index].get('step') == steps[-1].get('step'):
+                model_calls[index] = dict(model_calls[index], tool_calls=1)
+                break
+    state = {'messages': messages, 'steps': steps, 'model_calls': model_calls,
+             'tool_calls': [*checkpoint['prior_tool_calls'], job_row],
+             'tool_budget': budget.receipt(),
+             'attempted': checkpoint.get('attempted', []),
+             'workspace_revision': checkpoint.get('workspace_revision', 0),
+             'tool_errors': checkpoint.get('tool_errors', 0) +
+                            int(receipt['status'] != 'succeeded'),
+             'next_attempt': checkpoint.get('next_attempt', len(model_calls) + 1),
+             'job_is_error': receipt['status'] != 'succeeded'}
+    return run_agent(
+        gateway=gateway, route=route, expected_model=expected_model,
+        prompt=prompt, agent_type=_settings.get('agent_type', 'coding'),
+        tool_profile=_settings.get('tool_profile', 'workspace_coding'),
+        tool_server=tool_server, workspace_root=workspace_root,
+        max_tokens=checkpoint['max_tokens'], timeout_s=timeout_s,
+        max_tool_calls=budget.max_calls, provider=provider,
+        journal_root=journal_root, run_id=run_id, cancel_path=cancel_path,
+        complete=complete, context_policy=checkpoint.get('context_policy', 'agent'),
+        conversation_id=_settings.get('conversation_id'),
+        delayed_jobs=_settings.get('delayed_jobs'), _resume_state=state)
 
 
 def main() -> int:

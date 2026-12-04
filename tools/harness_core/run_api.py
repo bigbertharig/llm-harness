@@ -304,9 +304,18 @@ class RunAPI:
             settings = {k: v for k, v in self.configuration.items()
                         if k not in ('allowed_profiles', 'tool_servers',
                                      'allow_ready_routes', 'allowed_workspace_roots')}
-            for key in ('prompt', 'route', 'expected_model', 'timeout_s'):
+            for key in ('prompt', 'route', 'expected_model', 'timeout_s',
+                        'agent_type', 'tool_profile', 'max_tool_calls',
+                        'max_tokens', 'context_policy', 'conversation_id'):
                 if key in task:
                     settings[key] = task[key]
+            profile = task.get('tool_profile', 'none')
+            settings['tool_server'] = self.configuration.get('tool_servers', {}).get(profile)
+            if task.get('workspace_root') is not None:
+                settings['workspace_root'] = Path(task['workspace_root']).resolve(strict=True)
+                if settings['tool_server'] is not None:
+                    settings['tool_server'] = bind_workspace(
+                        settings['tool_server'], settings['workspace_root'])
             receipt = self.recovery_engine(
                 **settings, run_id=run_id, journal_root=self.root / 'journals',
                 cancel_path=self.root / (run_id + '.cancel'))
