@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 
 MAX_RESULTS = 10
 MAX_RESPONSE_BYTES = 2_000_000
+DEFAULT_URL = "http://127.0.0.1:8888"
 
 def clean_text(value, limit):
     return " ".join(value.split())[:limit] if isinstance(value, str) else ""

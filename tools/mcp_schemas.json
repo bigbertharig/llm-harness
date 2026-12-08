@@ -910,6 +910,13 @@
             "minimum": 500,
             "type": "integer"
           },
+          "rendering": {
+            "enum": [
+              "direct",
+              "rendered"
+            ],
+            "type": "string"
+          },
           "url": {
             "maxLength": 2048,
             "minLength": 12,

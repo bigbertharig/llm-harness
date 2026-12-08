@@ -7,6 +7,7 @@ import sqlite3
 
 from .searxng import MAX_RESULTS
 from .router import PROVIDER_NAMES, search
+from .searxng import DEFAULT_URL
 
 
 def main(argv=None):
@@ -15,7 +16,7 @@ def main(argv=None):
     parser.add_argument("--max-results", type=int, default=5, choices=range(1, MAX_RESULTS + 1))
     parser.add_argument("--min-results", type=int, default=None,
                         help="try a fallback until this many distinct URLs are found (default: 3)")
-    parser.add_argument("--endpoint", default=os.environ.get("SEARXNG_URL", ""))
+    parser.add_argument("--endpoint", default=os.environ.get("SEARXNG_URL", DEFAULT_URL))
     parser.add_argument("--provider", choices=PROVIDER_NAMES,
                         help="call only this enabled provider, without fallback")
     args = parser.parse_args(argv)

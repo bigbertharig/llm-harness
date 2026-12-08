@@ -3,6 +3,7 @@
 import json
 import socket
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -32,12 +33,12 @@ def test_prefers_public_ipv4_when_dns_has_both_families():
 def test_mcp_fetch_page_returns_bounded_cpu_text():
     with patch.object(mcp, "fetch_page", return_value={"url": "https://example.org/a",
                                                     "title": "Source", "text": "Evidence",
-                                                    "executor": "pi_cpu"}) as fetch:
+                                                    "executor": "cpu_single"}) as fetch:
         result = mcp.tool_call({"name": "fetch_page", "arguments": {
             "url": "https://example.org/a", "max_chars": 1000}}, "")
     assert not result["isError"]
     assert json.loads(result["content"][0]["text"])["text"] == "Evidence"
-    fetch.assert_called_once_with("https://example.org/a", 1000)
+    fetch.assert_called_once_with("https://example.org/a", 1000, rendering="direct")
     assert mcp.tool_call({"name": "fetch_page", "arguments": {
         "url": "https://example.org/a", "max_chars": True}}, "")["isError"]
 
@@ -50,3 +51,75 @@ def test_page_reader_retains_bounded_same_site_links():
         {"url": "https://example.org/about", "label": "About"},
         {"url": "https://example.org/projects", "label": "Projects"},
     ]
+
+
+def test_mcp_fetch_failure_has_routable_status():
+    error = page_fetch.FetchError("blocked", "origin_blocked", 403, False)
+    with patch.object(mcp, "fetch_page", side_effect=error):
+        result = mcp.tool_call({"name": "fetch_page", "arguments": {
+            "url": "https://example.org/a"}}, "")
+    assert result["isError"]
+    assert result["structuredContent"] == {
+        "url": "https://example.org/a", "error": "blocked", "executor": "cpu_single",
+        "failure_class": "origin_blocked", "http_status": 403, "retryable": False}
+
+
+def test_explicit_renderer_validates_final_host_and_detects_bot_checks():
+    rendered = ("https://r.jina.ai/http://example.org/a", "text/plain", """
+Title: Source title
+URL Source: http://example.org/a
+Final URL: https://example.org/a
+Markdown Content:
+Verified evidence from the source.
+""")
+    public = lambda value: (urlsplit(value), "93.184.216.34")
+    with patch.object(page_fetch, "_public_address", side_effect=public), \
+            patch.object(page_fetch, "_download", return_value=rendered):
+        result = page_fetch.fetch_page("https://example.org/a", 1000, rendering="rendered")
+    assert result["text"] == "Verified evidence from the source."
+    assert result["executor"] == "cpu_single"
+    assert result["rendering"] == "external_text_renderer"
+
+    no_redirect_header = (rendered[0], rendered[1], rendered[2].replace(
+        "Final URL: https://example.org/a\n", ""))
+    with patch.object(page_fetch, "_public_address", side_effect=public), \
+            patch.object(page_fetch, "_download", return_value=no_redirect_header):
+        without_final = page_fetch.fetch_page(
+            "https://example.org/a", 1000, rendering="rendered")
+    assert without_final["url"] == "https://example.org/a"
+
+    blocked = (rendered[0], rendered[1], rendered[2].replace(
+        "Verified evidence from the source.", "Performing security verification; requires CAPTCHA"))
+    with patch.object(page_fetch, "_public_address", side_effect=public), \
+            patch.object(page_fetch, "_download", return_value=blocked), \
+            pytest.raises(page_fetch.FetchError, match="bot verification") as caught:
+        page_fetch.fetch_page("https://example.org/a", 1000, rendering="rendered")
+    assert caught.value.failure_class == "origin_blocked"
+
+
+def test_renderer_rejects_changed_final_host():
+    packet = ("https://r.jina.ai/http://example.org/a", "text/plain", """
+Title: Wrong source
+URL Source: http://example.org/a
+Final URL: https://attacker.example/a
+Markdown Content:
+Not admitted.
+""")
+    public = lambda value: (urlsplit(value), "93.184.216.34")
+    with patch.object(page_fetch, "_public_address", side_effect=public), \
+            patch.object(page_fetch, "_download", return_value=packet), \
+            pytest.raises(page_fetch.FetchError, match="final host"):
+        page_fetch.fetch_page("https://example.org/a", 1000, rendering="rendered")
+
+
+def test_direct_reader_rejects_javascript_only_shell():
+    shell = ("https://example.org/app", "text/html", """
+<html><head><title>Program</title></head><body>
+Please wait while the program loads. Your browser has JavaScript disabled.
+</body></html>
+""")
+    with patch.object(page_fetch, "_download", return_value=shell), \
+            pytest.raises(page_fetch.FetchError, match="JavaScript application shell") as caught:
+        page_fetch.fetch_page("https://example.org/app", 1000)
+    assert caught.value.failure_class == "render_required"
+    assert caught.value.http_status == 200

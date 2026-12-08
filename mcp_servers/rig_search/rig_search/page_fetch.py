@@ -3,6 +3,7 @@
 import http.client
 from html.parser import HTMLParser
 import ipaddress
+import re
 import socket
 import ssl
 import time
@@ -12,6 +13,18 @@ from urllib.parse import urljoin, urlsplit
 MAX_BYTES = 1_000_000
 MAX_REDIRECTS = 3
 SKIP_TAGS = {"script", "style", "nav", "footer", "header", "aside"}
+RENDERER_HOST = "r.jina.ai"
+
+
+class FetchError(ValueError):
+    """A safe, structured public-page failure for routing decisions."""
+
+    def __init__(self, message, failure_class="fetch_failed", http_status=None,
+                 retryable=False):
+        super().__init__(message)
+        self.failure_class = failure_class
+        self.http_status = http_status
+        self.retryable = retryable
 
 
 class _Text(HTMLParser):
@@ -85,9 +98,22 @@ def _public_address(url):
         ipaddress.ip_address(address).version != 4, address))
 
 
-def fetch_page(url, max_chars=12000, timeout=12):
-    """Fetch one selected page on CPU; validate each redirect and pin DNS."""
-    started = time.monotonic()
+def _http_failure(status):
+    if status in (401, 403):
+        return FetchError(f"page origin denied automated retrieval: HTTP {status}",
+                          "origin_blocked", status, False)
+    if status == 404:
+        return FetchError("page was not found: HTTP 404", "not_found", 404, False)
+    if status == 429:
+        return FetchError("page origin rate limited retrieval: HTTP 429",
+                          "rate_limited", 429, True)
+    return FetchError(f"unsupported page response: HTTP {status}",
+                      "upstream_unavailable" if status >= 500 else "unsupported_response",
+                      status, status >= 500)
+
+
+def _download(url, timeout, accepted_types, user_agent):
+    """Download a bounded public resource with validated, pinned redirects."""
     current = url
     for redirect in range(MAX_REDIRECTS + 1):
         parsed, address = _public_address(current)
@@ -96,31 +122,93 @@ def fetch_page(url, max_chars=12000, timeout=12):
             path = parsed.path or "/"
             if parsed.query:
                 path += "?" + parsed.query
-            connection.request("GET", path, headers={"User-Agent": "rig-search/0.3 page reader",
-                                                       "Accept": "text/html,application/xhtml+xml"})
+            connection.request("GET", path, headers={"User-Agent": user_agent,
+                                                       "Accept": ",".join(accepted_types)})
             response = connection.getresponse()
             if response.status in (301, 302, 303, 307, 308):
                 location = response.getheader("Location")
                 if not location or redirect == MAX_REDIRECTS:
-                    raise ValueError("redirect limit or missing Location")
+                    raise FetchError("redirect limit or missing Location", "redirect_failed")
                 current = urljoin(current, location)
                 continue
             content_type = response.getheader("Content-Type", "").lower()
-            if response.status != 200 or not (content_type.startswith("text/html") or
-                                                  content_type.startswith("application/xhtml+xml")):
-                raise ValueError(f"unsupported page response: HTTP {response.status}")
+            if response.status != 200:
+                raise _http_failure(response.status)
+            if not any(content_type.startswith(item) for item in accepted_types):
+                raise FetchError(f"unsupported page content type: {content_type or 'missing'}",
+                                 "unsupported_content")
             body = response.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
-                raise ValueError("page exceeds size limit")
+                raise FetchError("page exceeds size limit", "result_limit")
             charset = response.headers.get_content_charset() or "utf-8"
-            page = _Text(current)
-            page.feed(body.decode(charset, errors="replace"))
-            text = "\n".join(" ".join(part.split()) for part in "".join(page.parts).splitlines() if part.strip())
-            return {"url": current, "title": " ".join("".join(page.title_parts).split()),
-                    "text": text[:max_chars], "chars_fetched": min(len(text), max_chars),
-                    "truncated": len(text) > max_chars, "links": page.links,
-                    "content_type": content_type,
-                    "executor": "pi_cpu", "elapsed_seconds": round(time.monotonic() - started, 3)}
+            return current, content_type, body.decode(charset, errors="replace")
         finally:
             connection.close()
-    raise ValueError("redirect limit")
+    raise FetchError("redirect limit", "redirect_failed")
+
+
+def _direct_page(url, max_chars, timeout, started):
+    current, content_type, body = _download(
+        url, timeout, ("text/html", "application/xhtml+xml"),
+        "Mozilla/5.0 (compatible; rig-search/0.4; source verification)")
+    page = _Text(current)
+    page.feed(body)
+    text = "\n".join(" ".join(part.split()) for part in "".join(
+        page.parts).splitlines() if part.strip())
+    shell_markers = ("javascript disabled", "please wait while the program loads",
+                     "enable javascript to run this app")
+    if len(text) < 1000 and any(marker in text.casefold() for marker in shell_markers):
+        raise FetchError("page returned an empty JavaScript application shell",
+                         "render_required", 200, False)
+    return {"url": current, "title": " ".join("".join(page.title_parts).split()),
+            "text": text[:max_chars], "chars_fetched": min(len(text), max_chars),
+            "truncated": len(text) > max_chars, "links": page.links,
+            "content_type": content_type, "rendering": "direct",
+            "executor": "cpu_single", "elapsed_seconds": round(time.monotonic() - started, 3)}
+
+
+def _rendered_page(url, max_chars, timeout, started):
+    source, _ = _public_address(url)
+    renderer_url = f"https://{RENDERER_HOST}/http://{source.hostname}{source.path or '/'}"
+    if source.query:
+        renderer_url += "?" + source.query
+    _, content_type, body = _download(
+        renderer_url, timeout, ("text/plain", "text/markdown"),
+        "rig-search/0.4 rendered public-page verification")
+    packet = body.lstrip()
+    title_match = re.search(r"\ATitle:[ \t]*(.*?)\n", packet)
+    content_match = re.search(r"^Markdown Content:[ \t]*\n(.*)\Z", packet,
+                              re.MULTILINE | re.DOTALL)
+    if not title_match or not content_match:
+        raise FetchError("renderer response did not match the reviewed contract",
+                         "renderer_contract")
+    final_match = re.search(r"^Final URL:[ \t]*(https://\S+)[ \t]*$", packet, re.MULTILINE)
+    title, final_url, text = (title_match.group(1),
+                              final_match.group(1) if final_match else url,
+                              content_match.group(1))
+    final, _ = _public_address(final_url)
+    if final.hostname != source.hostname:
+        raise FetchError("renderer final host differs from the admitted source",
+                         "renderer_boundary")
+    blocked_markers = ("performing security verification", "requiring captcha",
+                       "requires captcha", "verify you are not a bot",
+                       "target url returned error 403", "why have i been blocked")
+    if any(marker in packet[:6000].casefold() for marker in blocked_markers):
+        raise FetchError("rendered source is still blocked by bot verification",
+                         "origin_blocked", 403, False)
+    text = text.strip()
+    return {"url": final_url, "title": title.strip(), "text": text[:max_chars],
+            "chars_fetched": min(len(text), max_chars), "truncated": len(text) > max_chars,
+            "links": [], "content_type": content_type, "rendering": "external_text_renderer",
+            "renderer": RENDERER_HOST, "executor": "cpu_single",
+            "elapsed_seconds": round(time.monotonic() - started, 3)}
+
+
+def fetch_page(url, max_chars=12000, timeout=12, rendering="direct"):
+    """Fetch one selected page on CPU using an explicit retrieval strategy."""
+    started = time.monotonic()
+    if rendering == "direct":
+        return _direct_page(url, max_chars, timeout, started)
+    if rendering == "rendered":
+        return _rendered_page(url, max_chars, timeout, started)
+    raise ValueError("rendering must be direct or rendered")

@@ -5,8 +5,12 @@ directory. It normalizes search
 hits from SearXNG, direct DuckDuckGo, Tavily, Exa, Firecrawl, and SerpApi into
 one `search_web` contract. Projects retain their own query strategy, ranking,
 page selection, and acceptance rules. `fetch_page` reads one selected public
-HTTPS page on the Pi CPU with public-DNS validation, pinned TLS connection,
-checked redirects, a 1 MB body limit, and bounded extracted text. The old
+HTTPS page on one CPU with public-DNS validation, pinned TLS connection,
+checked redirects, a 1 MB body limit, and bounded extracted text. Its explicit
+`rendering=rendered` mode sends the already-public URL to `r.jina.ai` when a
+source rejects the direct reader; the response is accepted only when its final
+host matches the admitted source and it does not contain a known bot-check
+page. Rendered retrieval is never an automatic fallback. The old
 research assistant's `scrape_pages.py` is a batch CPU task; its fetcher is not
 exposed directly because it follows redirects without public-address checks.
 The Orange Pi workers are reachable again, but dispatch from this MCP is not wired yet.
@@ -56,6 +60,11 @@ Set `RIG_SEARCH_PROVIDERS` to a comma-separated subset in preferred order.
 For example, `searxng,tavily,exa` uses only those three. When only
 SearXNG is configured, no state database is needed and its previous behavior
 is preserved.
+
+The Pi-local SearXNG endpoint defaults explicitly to
+`http://127.0.0.1:8888`. Set `SEARXNG_URL` or pass `--endpoint` when the MCP
+process runs on another host. A missing remote configuration must not make a
+working Pi-local provider appear unconfigured.
 
 The optional provider environment variables are:
 
@@ -151,6 +160,13 @@ dispatch page work. The research shoulder's `lib.web_common.fetch_page_text`
 is an existing extraction path to generalize. A future shared page receipt
 should carry source query/hit ID, URL, fetched time, status, content hash, and
 text length. Per-domain pacing belongs at the coordinator.
+
+Direct fetch failures return structured `failure_class`, `http_status`, and
+`retryable` fields so the manager can distinguish a permanent 404, origin bot
+blocking, rate limiting, a JavaScript-only application shell that needs the
+explicit renderer, and transient upstream failure. The executor identity
+is `cpu_single`; placement on the Pi or another worker belongs in the receipt,
+not the logical execution variant.
 
 ## Status and tests
 
