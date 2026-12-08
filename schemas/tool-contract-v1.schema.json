@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://big-bertha.local/schemas/tool-contract-v1.schema.json",
+  "title": "Harness tool contract v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "effect",
+    "data_boundary",
+    "execution_mode",
+    "result_mode",
+    "repeatability",
+    "reconciliation",
+    "permission_owner",
+    "resource_class",
+    "failure_classes",
+    "variants"
+  ],
+  "properties": {
+    "contract_version": {"const": 1},
+    "effect": {
+      "enum": ["read", "local_write", "external_write", "execution", "privileged"]
+    },
+    "data_boundary": {
+      "enum": ["local", "private_network", "public_network", "external_account"]
+    },
+    "execution_mode": {"enum": ["synchronous", "delayed"]},
+    "result_mode": {"enum": ["inline", "artifact", "inline_and_artifact"]},
+    "repeatability": {"enum": ["safe", "request_key", "unsafe"]},
+    "reconciliation": {
+      "enum": ["not_required", "receipt_lookup", "connector", "unavailable"]
+    },
+    "permission_owner": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+    },
+    "resource_class": {
+      "enum": ["cpu_light", "cpu_heavy", "gpu_optional", "network", "model", "external_service"]
+    },
+    "failure_classes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "invalid_request",
+          "permission_denied",
+          "boundary_denied",
+          "not_found",
+          "conflict",
+          "rate_limited",
+          "timeout",
+          "result_limit",
+          "upstream_unavailable",
+          "execution_failed",
+          "uncertain_outcome",
+          "internal_error"
+        ]
+      }
+    },
+    "variants": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "executor",
+          "status",
+          "source_authority",
+          "source_path",
+          "placement_owner",
+          "execution_mode",
+          "resource_class"
+        ],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+          "executor": {"enum": ["cpu_single", "cpu_swarm", "llm", "gpu_script"]},
+          "status": {"enum": ["active", "candidate", "planned"]},
+          "source_authority": {"const": "pi_repository"},
+          "source_path": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$"
+          },
+          "placement_owner": {
+            "enum": ["harness", "gateway", "orchestration", "tool_service"]
+          },
+          "execution_mode": {"enum": ["synchronous", "delayed"]},
+          "resource_class": {
+            "enum": ["cpu_light", "cpu_heavy", "gpu_optional", "network", "model", "external_service"]
+          }
+        }
+      }
+    },
+    "equivalence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result_contract", "validator"],
+      "properties": {
+        "result_contract": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]+/[1-9][0-9]*$"
+        },
+        "validator": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300,
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$"
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+        "max_result_bytes": {"type": "integer", "minimum": 1},
+        "max_artifact_bytes": {"type": "integer", "minimum": 1}
+      },
+      "minProperties": 1
+    }
+  }
+}

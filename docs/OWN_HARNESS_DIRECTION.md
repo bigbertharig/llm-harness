@@ -87,3 +87,7 @@ turn, tool and completion receipts for its caller. Its active Gateway inference 
 requires a ready route; direct-provider execution and in-process embedding also work
 without Gateway. External harness compatibility is evaluated per connection, not
 promised as universal drop-in substitution.
+
+The proposed next upgrades to make this boundary support larger tool-driven work,
+without prematurely implementing the Gateway planner, are tracked in the
+[Harness upgrade roadmap](HARNESS_UPGRADE_ROADMAP.md).

@@ -143,7 +143,8 @@ class GatewaySubagentRequest(unittest.TestCase):
             registry.write_text(json.dumps({'surfaces': {'rig_search': {
                 'status': 'dashboard', 'tools': [
                     {'name': 'search_web', 'approval': 'automatic'},
-                    {'name': 'fetch_page', 'approval': 'automatic'}]}}}))
+                    {'name': 'fetch_page', 'approval': 'automatic'},
+                    {'name': 'fetch_pdf_text', 'approval': 'automatic'}]}}}))
             server = root / 'search.py'
             server.write_text('')
             env_file = root / '.env'
@@ -154,7 +155,8 @@ class GatewaySubagentRequest(unittest.TestCase):
                 flags = gateway_subagent._child_tools(agent, root, 'public_research')
                 assert flags == ['--no-tools', '--no-mcp']
                 config = json.loads((agent / 'mcp.json').read_text())['mcpServers']['rig_search']
-                assert config['toolExposure'] == {'search_web': 'direct', 'fetch_page': 'direct'}
+                assert config['toolExposure'] == {
+                    'search_web': 'direct', 'fetch_page': 'direct', 'fetch_pdf_text': 'direct'}
                 assert config['args'][-2:] == ['--providers', 'searxng']
                 assert gateway_subagent._child_tools(agent, root, 'none') == ['--no-tools', '--no-mcp']
                 registry.write_text(json.dumps({'surfaces': {'rig_search': {
@@ -325,7 +327,8 @@ class GatewaySubagentRequest(unittest.TestCase):
         def configure(agent, out, profile, workspace_root):
             (agent / 'mcp.json').write_text(json.dumps({'mcpServers': {'rig_search': {
                 'command': sys.executable, 'args': ['search_server.py'],
-                'toolExposure': {'search_web': 'direct', 'fetch_page': 'direct'}}}}))
+                'toolExposure': {'search_web': 'direct', 'fetch_page': 'direct',
+                                 'fetch_pdf_text': 'direct'}}}}))
             return ['--tools', 'mcp__rig_search__search_web']
         with tempfile.TemporaryDirectory() as temp, \
              patch('gateway_subagent.fetch_ready_roster', side_effect=[
@@ -334,7 +337,8 @@ class GatewaySubagentRequest(unittest.TestCase):
              patch('gateway_subagent._child_tools', side_effect=configure), \
              patch('gateway_subagent.discover_tools', return_value=[
                  {'name': 'search_web', 'inputSchema': {'type': 'object'}},
-                 {'name': 'fetch_page', 'inputSchema': {'type': 'object'}}]), \
+                 {'name': 'fetch_page', 'inputSchema': {'type': 'object'}},
+                 {'name': 'fetch_pdf_text', 'inputSchema': {'type': 'object'}}]), \
              patch('gateway_subagent.run_project_agent', return_value=project) as run:
             receipt = run_child(parent_id='cloud/codex', agent_type='research',
                                 prompt='Find the docs', out=Path(temp) / 'child',
@@ -343,8 +347,9 @@ class GatewaySubagentRequest(unittest.TestCase):
         self.assertEqual(receipt['tool_calls'], 1)
         self.assertEqual(receipt['answer'], 'Found an official source.')
         self.assertIsNone(receipt['error'])
-        self.assertEqual(run.call_args.kwargs['tool_server']['tools'], ['search_web', 'fetch_page'])
-        self.assertEqual(len(run.call_args.kwargs['tool_server']['definitions']), 2)
+        self.assertEqual(run.call_args.kwargs['tool_server']['tools'],
+                         ['search_web', 'fetch_page', 'fetch_pdf_text'])
+        self.assertEqual(len(run.call_args.kwargs['tool_server']['definitions']), 3)
         self.assertEqual(run.call_args.kwargs['journal_root'], Path(temp) / 'child' / 'journal')
 
     def test_ephemeral_child_is_released_when_post_attach_roster_fails(self):

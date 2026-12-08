@@ -19,7 +19,7 @@
     "public_source_lookup": {
       "agent_type": "research",
       "tool_profile": "public_research",
-      "allowed_tools": ["rig_search.search_web", "rig_search.fetch_page"],
+      "allowed_tools": ["rig_search.search_web", "rig_search.fetch_page", "rig_search.fetch_pdf_text"],
       "preferred_candidates": [],
       "allow_cold_load": false,
       "fallback": "direct_tools"

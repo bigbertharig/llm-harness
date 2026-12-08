@@ -35,6 +35,7 @@
     "tests": [
       "tests/test_github_public_mcp.py",
       "tests/test_tool_registry.py",
+      "tests/test_tool_contracts.py",
       "tests/test_dashboard_tool_catalog.py"
     ]
   },

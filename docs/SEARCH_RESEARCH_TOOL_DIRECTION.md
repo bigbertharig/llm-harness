@@ -316,3 +316,48 @@ content instead of treating it as evidence. A live repeat discovered five AGU
 URLs through SearXNG without environment configuration. The AGU program then
 correctly moved from `render_required` in direct mode to useful bounded content
 in explicit rendered mode.
+
+## Second live vertical slice: NeurIPS 2026 program to papers
+
+The next test deliberately avoided treating a giant conference program as one
+document. A broad official-program download contained 9,276 events and returned
+an arbitrary alphabetical slice under a character bound. The useful plan was
+instead claim-directed: search for a narrow technical theme, select ten
+official poster records, then fetch each official abstract as an independent
+evidence unit.
+
+The test selected papers on low-bit scalar and power-of-two quantization,
+activation quantization, reproducibility across heterogeneous GPUs, KV-cache
+reconstruction/compensation/eviction/transfer, and lossless 12-bit weight
+storage. All ten official NeurIPS poster pages produced bounded abstracts. This
+exposed two useful rules for the eventual manager:
+
+- broad program pages are discovery indexes, not evidence bundles to slice;
+- fan-out should follow selected claims or records, with per-domain admission,
+  rather than arbitrary byte or file partitions.
+
+The run also exercised the new `fetch_pdf_text` primitive on the 23-page
+NyoomFloat12 paper. It downloaded 671,764 bytes, extracted only the first four
+pages and 12,000 characters, and recorded a SHA-256 digest. The OpenReview PDF
+origin returned HTTP 403 while a public paper mirror succeeded, demonstrating
+why source selection and failure receipts remain manager-visible. The PDF tool
+does not search, rank, chunk for embeddings, or perform OCR. It is a narrow
+retrieval primitive that can be dispatched after URL admission.
+
+## Disaster Clippy as future document-preparation input
+
+The shared Disaster Clippy checkout was fast-forwarded from upstream to
+`f5c1044` (2026-10-01). Its newer `clippy-core` package is useful migration
+input for a later document-preparation layer: page-aware PDF extraction,
+stable chunking, manifest ingestion, local/hash/OpenAI embedding choices,
+SQLite hybrid retrieval, citations, portable packs, and golden-set evaluation.
+The checkout under the Orchestration path and the shared-media path is the same
+NFS inode, not two independent copies.
+
+Those capabilities should not be folded into `rig_search`. Search nominates
+URLs, bounded retrieval acquires immutable source artifacts, and a separate
+document-preparation tool family can turn those artifacts into page-aware
+chunks and indexes. Before reuse, Clippy's app-specific types and storage
+choices should be separated from the generic contracts, and every embedding or
+chunking implementation should carry its algorithm/model revision in the
+artifact receipt.

@@ -1,22 +1,23 @@
 # Harness tool inventory
 
-Updated 2026-11-20. [Tool families](TOOL_FAMILIES.md) defines the current organization and promotion path. Ownership, origin, family, and availability are separate fields in `tools/tool_registry.json`. `tools/tool_fixtures.json` records the diagnostics test server, and `tools/dashboard_tool_catalog.json` is the generated projection. Gateway then applies separate Chat and Coding allowlists. The detailed notes below include historical test evidence; the registry controls current availability.
+Updated 2026-12-07. [Tool families](TOOL_FAMILIES.md) defines the current organization and promotion path. Ownership, origin, family, and availability are separate fields in `tools/tool_registry.json`. `tools/tool_fixtures.json` records the diagnostics test server, and `tools/dashboard_tool_catalog.json` is the generated projection. Gateway then applies separate Chat and Coding allowlists. The detailed notes below include historical test evidence; the registry controls current availability.
 
 Change-scoped tests are named in `tests/suites.json` and run with `python tools/run_test_suite.py <suite>`. Use `--list` to inspect them. The `google_workspace` suite deliberately selects only the MCP schema, delegated-child loop/policy, and catalog contracts changed by that integration. Repository-wide `.venv/bin/python -m pytest -q` is also safe: `pytest.ini` excludes ignored receipts and archived candidate results and includes the current `rig_search` contracts.
 
 | Ownership | Surfaces | Tool entries | Currently in dashboard chat |
 | --- | ---: | ---: | ---: |
-| Internal rig tools | 9 | 28 | 24 |
+| Internal rig tools | 10 | 36 | 27 |
 | External integrations | 6 | 40 | 7 public GitHub tools; 14 Google tools when OAuth is configured |
 | Diagnostics fixture | 1 | 6 | 0 |
 
-All 74 registry and fixture names are distinct. Prototype tools are available to tests. Dashboard export contains 45 enabled names across ten surfaces; Gateway narrows these by mode. Google tools require Gateway OAuth configuration; expanding the dedicated account from read-only to write access requires a fresh grant.
+All 82 registry and fixture names are distinct. Prototype and candidate tools are available to tests but are not dashboard grants. Dashboard export contains 48 enabled names across ten surfaces; Gateway narrows these by mode. Google tools require Gateway OAuth configuration; expanding the dedicated account from read-only to write access requires a fresh grant.
 
 ## Internal tools
 
 | Surface | Status | Tools |
 | --- | --- | --- |
-| `rig_search` | Dashboard + prototypes | `search_web`, `fetch_page`; prototype `search_fixture_web`, `fetch_fixture_page` |
+| `rig_search` | Dashboard + prototypes | `search_web`, `fetch_page`, `fetch_pdf_text`; prototype `search_fixture_web`, `fetch_fixture_page` |
+| `research_tools` | Candidate | `plan_url_discovery`, `prepare_research_windows`, `normalize_research_results`, `deduplicate_research_results`, `prepare_research_fetches`; Pi-authoritative package, not yet a dashboard grant |
 | `local_agents` | Dashboard + prototype | `list_local_agents`, `delegate_task`; prototype `delegate_fixture_task` |
 | `rig_info` | Dashboard | `get_rig_status`, `get_model_status`, `get_benchmark_status`, `get_orchestration_status`, `get_orchestration_diagnostics`, `get_orchestration_activity` |
 | `workspace_read` | Dashboard Coding and delegated coding children | `list_workspace_files`, `find_workspace_files`, `read_workspace_file`, `read_workspace_document_chunk`, `search_workspace_text` |
@@ -32,6 +33,7 @@ All 74 registry and fixture names are distinct. Prototype tools are available to
 | --- | --- | --- |
 | `rig_search` | `search_web` | Search public sources with one six-provider router: SearXNG, direct DuckDuckGo, Tavily, Exa, Firecrawl, and SerpApi. |
 | `rig_search` | `fetch_page` | Read one selected public HTTPS page on the Pi CPU with bounded output. |
+| `rig_search` | `fetch_pdf_text` | Extract a bounded page prefix from one selected public PDF on `cpu_single`, with metadata and a SHA-256 digest. |
 | `rig_search` | `search_fixture_web`, `fetch_fixture_page` (prototype) | Fixed local search result and page read for measuring whether an agent searches, fetches, and cites an answer. |
 
 The first two are the live public search tools. The prototype tools run against an isolated local test page, so their results stay fixed between benchmark runs. The old standalone SearXNG and DuckDuckGo MCP adapters were removed. Search-provider comparison scripts remain for measuring backend quality.
@@ -54,7 +56,7 @@ The separate `github_public` adapter builds on GitHub's public REST API. Reposit
 
 Cloud Codex and local model parents use the same `delegate_task` name and argument schema. The MCP launch supplies the parent route and permitted child candidates; the gateway admits the child and orchestration places its model. The prototype task tests that path with a fixed question; it is not offered in dashboard chat.
 
-`delegate_task` accepts `tool_profile`, plus optional `acceptance_criteria` and `verification` strings that become labeled sections of the child assignment. `max_tool_calls` may lower one task from the twelve-call ceiling; use the smallest evidence budget that can complete the task. The default `none` keeps the child isolated from tools. `public_research` gives it only `search_web` and `fetch_page`; `workspace_read` gives it only bounded current repository reads; `workspace_git` gives it only bounded local status, history, commit, and diff reads; and `google_workspace` gives a Chat child the same generic Google schemas offered to any other model. Google children have no shell, filesystem, or delegation tools. The project-owned loop discovers each selected MCP server, publishes the reviewed schemas to Gateway, accepts normalized native tool calls, and retains strict JSON/XML compatibility parsing for routes that need it. Its current task contract tells the model to request exactly one tool per turn; the parser's batch support is compatibility behavior, not the preferred prompt path. Every call still passes the Harness allowlist and argument policy before MCP execution. Google writes require explicit confirmation and a unique request ID, and Gateway owns the durable external-operation receipt. All profiles share result budgets, a four-call compatibility batch cap, six tool-capable turns plus one tool-free finalization turn, duplicate-call protection, a two-child concurrency cap, and cancellation/cleanup. Public queries leave the rig; do not use the public profile for private task text. The workspace MCP blocks hidden paths, symlinks, traversal, large files, and oversized results. The receipt records the project engine, task-contract version, effective limits, steps, tool calls, admission, and release.
+`delegate_task` accepts `tool_profile`, plus optional `acceptance_criteria` and `verification` strings that become labeled sections of the child assignment. `max_tool_calls` may lower one task from the twelve-call ceiling; use the smallest evidence budget that can complete the task. The default `none` keeps the child isolated from tools. `public_research` gives it only `search_web`, `fetch_page`, and `fetch_pdf_text`; `workspace_read` gives it only bounded current repository reads; `workspace_git` gives it only bounded local status, history, commit, and diff reads; and `google_workspace` gives a Chat child the same generic Google schemas offered to any other model. Google children have no shell, filesystem, or delegation tools. The project-owned loop discovers each selected MCP server, publishes the reviewed schemas to Gateway, accepts normalized native tool calls, and retains strict JSON/XML compatibility parsing for routes that need it. Its current task contract tells the model to request exactly one tool per turn; the parser's batch support is compatibility behavior, not the preferred prompt path. Every call still passes the Harness allowlist and argument policy before MCP execution. Google writes require explicit confirmation and a unique request ID, and Gateway owns the durable external-operation receipt. All profiles share result budgets, a four-call compatibility batch cap, six tool-capable turns plus one tool-free finalization turn, duplicate-call protection, a two-child concurrency cap, and cancellation/cleanup. Public queries leave the rig; do not use the public profile for private task text. The workspace MCP blocks hidden paths, symlinks, traversal, large files, and oversized results. The receipt records the project engine, task-contract version, effective limits, steps, tool calls, admission, and release.
 
 The 2026-11-20 project-loop comparison used the same bounded two-document review task on shared Nemotron 74B and Qwen 35B children. Nemotron completed in six turns and 70.9 seconds after a forced tool-free synthesis; Qwen completed in three turns and 18.5 seconds. Both used reviewed workspace reads, retained stable route identity, and released their attached reservations. These are behavior observations, not a general quality ranking. The compatibility parser accepts exact allowlisted JSON envelopes, bounded JSON/XML batches, and the conventional `tool_name({...})` syntax emitted by some local models. The MCP server still validates every argument.
 
@@ -98,7 +100,7 @@ The current hosted server is `https://app.daedalmap.com/mcp?registry=site`, with
 
 ## Counts and handoff
 
-The unified registry currently has **15 surfaces and 68 named entries**. The diagnostics fixture adds **1 surface and 6 tools**. The dashboard projection enables **45 tools across 10 surfaces**, subject to Gateway mode and credential gates. Earlier counts are superseded by the registry.
+The unified registry currently has **16 surfaces and 76 named entries**. The diagnostics fixture adds **1 surface and 6 tools**. The dashboard projection enables **48 tools across 10 surfaces**, subject to Gateway mode and credential gates. Earlier counts are superseded by the registry.
 
 Harness exports the currently enabled projection with `python3 tools/export_dashboard_tool_catalog.py sync`. Gateway and benchmarking each use their own `sync_harness_tools.py --source ... what-new|sync|check` importer and keep a hash-pinned local snapshot. Gateway runtime reads its snapshot and the MCP server's live `tools/list` argument schema. Benchmarking uses the snapshot as a test input and records canonical model ID, served route, catalog hash, tool name, argument validity, result, and answer quality. Orchestration receives model load instructions and needs no tool catalog.
 

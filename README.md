@@ -15,9 +15,15 @@ hardware operations and do not edit that service's private state.
 - [Harness integration boundaries](docs/ENGINE_ADAPTERS.md): how our owned engine connects to
   providers, MCP tools, and Gateway, and how another harness can reuse selected interfaces.
 - [Harness framework](docs/HARNESS_FRAMEWORK.md): the active deterministic layers and implementation status.
+- [Harness upgrade roadmap](docs/HARNESS_UPGRADE_ROADMAP.md): proposed tool, guardrail,
+  artifact, durable-job, and Analyzer upgrades before the later Gateway work-graph project.
 - [Harness test playbook](docs/HARNESS_TEST_PLAYBOOK.md): how candidate harnesses are compared.
 - [Live stress matrix](docs/LIVE_STRESS_MATRIX.md): multi-model compaction, child churn, and tool tests.
 - [Shared tool families](docs/TOOL_FAMILIES.md): tool ownership, model-neutral adapters, and Chat/Coding grants.
+- [Tool execution variants](docs/TOOL_EXECUTION_VARIANTS.md): one logical tool with validated
+  single-CPU, CPU-swarm, LLM, or GPU-script implementations and Pi-authoritative source.
+- [Search and research tool direction](docs/SEARCH_RESEARCH_TOOL_DIRECTION.md): migration of
+  topic, people, contact, and event research arms into shared tools and workflow recipes.
 - [Harness mode contract](docs/research/harness_mode_contract_2026-10-26.md): candidate boundaries and trial modes.
 - [Future durable sessions](docs/REMOTE_SESSIONS_DESIGN.md): proposed session and remote-attachment contract; the deployed phone UI belongs to Gateway.
 - [External sources](EXTERNAL_REPOS.md) and [upstream revisions](UPSTREAM.md): provenance of referenced harnesses.

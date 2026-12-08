@@ -1,6 +1,8 @@
 """Model-neutral contracts and policies for the project-owned Harness."""
 
 from .terminal import TerminalDecision, decide_terminal
+from .tool_contracts import (CONTRACT_SCHEMA_ID, ToolContractError, contract_for,
+                             normalized_contracts)
 from .contracts import EVENT_SCHEMA_VERSION, EVENT_TYPES, RUN_SCHEMA_VERSION, make_event
 from .fake_provider import ScriptedProvider, ScriptedProviderError
 from .journal import EventJournal, JournalError
@@ -33,6 +35,7 @@ __all__ = ["EVENT_SCHEMA_VERSION", "EVENT_TYPES", "RUN_SCHEMA_VERSION", "Invalid
            "apply_next_input", "cancellable_backoff", "decide_child_recovery",
            "decide_job_recovery", "decide_provider_retry", "decide_tool_recovery",
            "record_reconciled_tool_commit",
+           "ToolContractError", "CONTRACT_SCHEMA_ID", "contract_for", "normalized_contracts",
            "make_event", "normalize_mcp_result",
            "prepare_evidence", "reduce_event", "submit_input",
            "reduce_events", "render_evidence"]

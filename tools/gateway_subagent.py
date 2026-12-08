@@ -56,14 +56,14 @@ def _validate_child_tools(tool_profile: str, workspace_root: Path | None = None)
     registry = json.loads(TOOL_REGISTRY.read_text())
     if tool_profile == 'public_research':
         server_name = 'rig_search'
-        names = ('search_web', 'fetch_page')
+        names = ('search_web', 'fetch_page', 'fetch_pdf_text')
         surface = registry['surfaces'][server_name]
         approved = {row['name'] for row in surface['tools'] if row.get('approval') == 'automatic'}
         if surface.get('status') != 'dashboard' or approved != contract.tools:
             raise ValueError('public research tools are not approved in the harness catalog')
         env_file = Path(os.environ.get('RIG_SEARCH_ENV_FILE') or ROOT / '.env').resolve()
-        if not SEARCH_SERVER.is_file() or not env_file.is_file():
-            raise ValueError('public research MCP server or provider config is unavailable')
+        if not SEARCH_SERVER.is_file():
+            raise ValueError('public research MCP server is unavailable')
     elif tool_profile == 'workspace_read':
         names = ('list_workspace_files', 'find_workspace_files', 'read_workspace_file',
                  'read_workspace_document_chunk', 'search_workspace_text')
@@ -100,11 +100,12 @@ def _child_tools(agent: Path, out: Path, tool_profile: str,
         return ['--no-tools', '--no-mcp']
     if tool_profile == 'public_research':
         server_name = 'rig_search'
-        names = ('search_web', 'fetch_page')
+        names = ('search_web', 'fetch_page', 'fetch_pdf_text')
         env_file = Path(os.environ.get('RIG_SEARCH_ENV_FILE') or ROOT / '.env').resolve()
-        args = [str(SEARCH_SERVER), str(out / 'search_events.jsonl'),
-                '--env-file', str(env_file), '--endpoint', 'http://127.0.0.1:8888',
-                '--providers', 'searxng']
+        args = [str(SEARCH_SERVER), str(out / 'search_events.jsonl')]
+        if env_file.is_file():
+            args += ['--env-file', str(env_file)]
+        args += ['--endpoint', 'http://127.0.0.1:8888', '--providers', 'searxng']
     elif tool_profile == 'workspace_read':
         server_name = 'workspace_read'
         names = ('list_workspace_files', 'find_workspace_files', 'read_workspace_file',

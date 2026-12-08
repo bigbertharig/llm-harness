@@ -8,6 +8,8 @@ import os
 import tempfile
 from pathlib import Path
 
+from harness_core.tool_contracts import normalized_contracts
+
 
 ROOT = Path(__file__).resolve().parent
 REGISTRY = ROOT / "tool_registry.json"
@@ -23,6 +25,7 @@ def build(registry: dict) -> dict:
     for bundle, details in bundles.items():
         if not bundle.isidentifier() or not isinstance(details, dict) or details.get("kind") not in {"shared", "provider"}:
             raise ValueError(f"invalid source bundle: {bundle}")
+    contracts = normalized_contracts(registry)
     snapshots = json.loads((ROOT / 'mcp_schemas.json').read_text())
     if snapshots.get('schema') != 'harness-mcp-schemas/1':
         raise ValueError('unsupported MCP schema snapshot')
@@ -57,9 +60,11 @@ def build(registry: dict) -> dict:
             continue
         if surface.get("owner") != "llm-harness" or not name.isidentifier():
             raise ValueError(f"invalid dashboard surface: {name}")
-        if any((set(tool) != {"name", "approval"} or
+        if any((set(tool) not in ({"name", "approval"}, {"name", "approval", "contract"}) or
                 tool["approval"] not in {"automatic", "disabled"}) if "status" not in tool else
-               (tool["status"] != "prototype" or set(tool) != {"name", "status", "implementation"})
+               (tool["status"] != "prototype" or set(tool) not in (
+                   {"name", "status", "implementation"},
+                   {"name", "status", "implementation", "contract"}))
                for tool in tools):
             raise ValueError(f"invalid dashboard tools: {name}")
         enabled = []
@@ -70,14 +75,19 @@ def build(registry: dict) -> dict:
             if not isinstance(schema, dict):
                 raise ValueError(f'missing reviewed schema for {name}.{tool["name"]}')
             digest = hashlib.sha256(json.dumps(schema,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-            enabled.append(dict(tool,input_schema=schema,input_schema_sha256=digest))
+            published = {key: value for key, value in tool.items() if key != "contract"}
+            contract = contracts.get(name, {}).get(tool["name"])
+            if contract is not None:
+                published["contract"] = contract
+            enabled.append(dict(published,input_schema=schema,input_schema_sha256=digest))
         if not enabled:
             raise ValueError(f"no dashboard tools: {name}")
         servers[name] = {"purpose": surface["purpose"], "origin": surface["origin"],
                          "family": family, "source_bundle": source_bundle, "tools": enabled}
     if not servers:
         raise ValueError("no dashboard tools")
-    return {"schema_version": 1, "servers": servers}
+    return {"schema_version": 1, "tool_contract_schema": registry["tool_contract_schema"],
+            "servers": servers}
 
 
 def main() -> int:

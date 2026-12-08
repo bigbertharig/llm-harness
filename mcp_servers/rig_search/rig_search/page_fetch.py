@@ -2,15 +2,20 @@
 
 import http.client
 from html.parser import HTMLParser
+import hashlib
 import ipaddress
+import os
 import re
+import shutil
 import socket
 import ssl
+import subprocess
 import time
 from urllib.parse import urljoin, urlsplit
 
 
 MAX_BYTES = 1_000_000
+PDF_MAX_BYTES = 25_000_000
 MAX_REDIRECTS = 3
 SKIP_TAGS = {"script", "style", "nav", "footer", "header", "aside"}
 RENDERER_HOST = "r.jina.ai"
@@ -147,6 +152,98 @@ def _download(url, timeout, accepted_types, user_agent):
     raise FetchError("redirect limit", "redirect_failed")
 
 
+def _download_pdf(url, timeout):
+    """Download one bounded PDF while retaining redirect and DNS protections."""
+    current = url
+    for redirect in range(MAX_REDIRECTS + 1):
+        parsed, address = _public_address(current)
+        connection = _PinnedHTTPS(parsed.hostname, address, timeout)
+        try:
+            path = parsed.path or "/"
+            if parsed.query:
+                path += "?" + parsed.query
+            connection.request("GET", path, headers={
+                "User-Agent": "Mozilla/5.0 (compatible; rig-search/0.4; PDF verification)",
+                "Accept": "application/pdf",
+            })
+            response = connection.getresponse()
+            if response.status in (301, 302, 303, 307, 308):
+                location = response.getheader("Location")
+                if not location or redirect == MAX_REDIRECTS:
+                    raise FetchError("redirect limit or missing Location", "redirect_failed")
+                current = urljoin(current, location)
+                continue
+            if response.status != 200:
+                raise _http_failure(response.status)
+            content_type = response.getheader("Content-Type", "").lower()
+            body = response.read(PDF_MAX_BYTES + 1)
+            if len(body) > PDF_MAX_BYTES:
+                raise FetchError("PDF exceeds 25 MB limit", "result_limit")
+            if not body.startswith(b"%PDF-"):
+                raise FetchError(
+                    f"source did not return a PDF: {content_type or 'missing content type'}",
+                    "unsupported_content")
+            return current, content_type, body
+        finally:
+            connection.close()
+    raise FetchError("redirect limit", "redirect_failed")
+
+
+def _pdf_command(name, arguments, body, timeout):
+    executable = shutil.which(name)
+    if not executable:
+        raise FetchError(f"required PDF utility is unavailable: {name}",
+                         "dependency_unavailable")
+    try:
+        result = subprocess.run(
+            [executable, *arguments], input=body, capture_output=True,
+            timeout=timeout, env={"LC_ALL": "C.UTF-8", "PATH": os.defpath})
+    except subprocess.TimeoutExpired as exc:
+        raise FetchError(f"{name} timed out", "timeout", retryable=True) from exc
+    if result.returncode:
+        raise FetchError(f"{name} could not process the PDF", "invalid_document")
+    return result.stdout
+
+
+def fetch_pdf_text(url, max_chars=40000, max_pages=25, timeout=30):
+    """Fetch and deterministically extract a bounded prefix of a public PDF."""
+    if type(max_chars) is not int or not 500 <= max_chars <= 100000:
+        raise ValueError("max_chars must be between 500 and 100000")
+    if type(max_pages) is not int or not 1 <= max_pages <= 100:
+        raise ValueError("max_pages must be between 1 and 100")
+    started = time.monotonic()
+    current, content_type, body = _download_pdf(url, timeout)
+    info_output = _pdf_command("pdfinfo", ["-"], body, timeout).decode(
+        "utf-8", errors="replace")
+    info = {}
+    for line in info_output.splitlines():
+        if ":" in line:
+            key, value = line.split(":", 1)
+            info[key.strip().casefold()] = " ".join(value.split())
+    raw_text = _pdf_command(
+        "pdftotext", ["-f", "1", "-l", str(max_pages), "-", "-"],
+        body, timeout).decode("utf-8", errors="replace")
+    text = "\n".join(line.rstrip() for line in raw_text.splitlines()).strip()
+    if len(text) < 100:
+        raise FetchError("PDF has no useful extractable text", "no_extractable_text")
+    page_count = int(info["pages"]) if info.get("pages", "").isdigit() else None
+    return {
+        "url": current,
+        "title": info.get("title", ""),
+        "author": info.get("author", ""),
+        "page_count": page_count,
+        "pages_extracted": min(max_pages, page_count) if page_count else max_pages,
+        "text": text[:max_chars],
+        "chars_fetched": min(len(text), max_chars),
+        "truncated": len(text) > max_chars or bool(page_count and page_count > max_pages),
+        "sha256": hashlib.sha256(body).hexdigest(),
+        "source_bytes": len(body),
+        "content_type": content_type,
+        "executor": "cpu_single",
+        "elapsed_seconds": round(time.monotonic() - started, 3),
+    }
+
+
 def _direct_page(url, max_chars, timeout, started):
     current, content_type, body = _download(
         url, timeout, ("text/html", "application/xhtml+xml"),
@@ -157,7 +254,9 @@ def _direct_page(url, max_chars, timeout, started):
         page.parts).splitlines() if part.strip())
     shell_markers = ("javascript disabled", "please wait while the program loads",
                      "enable javascript to run this app")
-    if len(text) < 1000 and any(marker in text.casefold() for marker in shell_markers):
+    normalized = text.casefold()
+    if ((len(text) < 1000 and any(marker in normalized for marker in shell_markers)) or
+            (len(text) < 200 and "loading" in normalized)):
         raise FetchError("page returned an empty JavaScript application shell",
                          "render_required", 200, False)
     return {"url": current, "title": " ".join("".join(page.title_parts).split()),
@@ -210,5 +309,5 @@ def fetch_page(url, max_chars=12000, timeout=12, rendering="direct"):
     if rendering == "direct":
         return _direct_page(url, max_chars, timeout, started)
     if rendering == "rendered":
-        return _rendered_page(url, max_chars, timeout, started)
+        return _rendered_page(url, max_chars, max(timeout, 30), started)
     raise ValueError("rendering must be direct or rendered")

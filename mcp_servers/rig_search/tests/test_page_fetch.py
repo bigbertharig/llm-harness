@@ -123,3 +123,64 @@ Please wait while the program loads. Your browser has JavaScript disabled.
         page_fetch.fetch_page("https://example.org/app", 1000)
     assert caught.value.failure_class == "render_required"
     assert caught.value.http_status == 200
+
+    loading = (shell[0], shell[1], "<html><body>Loading<br>Loading</body></html>")
+    with patch.object(page_fetch, "_download", return_value=loading), \
+            pytest.raises(page_fetch.FetchError) as short:
+        page_fetch.fetch_page("https://example.org/app", 1000)
+    assert short.value.failure_class == "render_required"
+
+
+def test_mcp_timeout_is_retryable():
+    with patch.object(mcp, "fetch_page", side_effect=TimeoutError("read timed out")):
+        result = mcp.tool_call({"name": "fetch_page", "arguments": {
+            "url": "https://example.org/a"}}, "")
+    assert result["structuredContent"]["failure_class"] == "timeout"
+    assert result["structuredContent"]["retryable"] is True
+
+
+def test_pdf_text_is_bounded_hashed_and_uses_poppler():
+    body = b"%PDF-1.7\nfixture"
+    commands = []
+
+    def command(name, arguments, supplied, timeout):
+        commands.append((name, arguments, supplied, timeout))
+        if name == "pdfinfo":
+            return b"Title: Efficient Inference\nAuthor: Test Authors\nPages: 12\n"
+        return (b"Abstract\n" + b"Useful deterministic paper text. " * 20)
+
+    with patch.object(page_fetch, "_download_pdf", return_value=(
+            "https://example.org/paper.pdf", "application/pdf", body)), \
+            patch.object(page_fetch, "_pdf_command", side_effect=command):
+        result = page_fetch.fetch_pdf_text(
+            "https://example.org/paper.pdf", max_chars=500, max_pages=5)
+    assert result["title"] == "Efficient Inference"
+    assert result["author"] == "Test Authors"
+    assert result["page_count"] == 12
+    assert result["pages_extracted"] == 5
+    assert result["truncated"] is True
+    assert len(result["sha256"]) == 64
+    assert result["executor"] == "cpu_single"
+    assert commands[1][1] == ["-f", "1", "-l", "5", "-", "-"]
+
+
+def test_pdf_text_rejects_empty_extraction_and_bad_limits():
+    body = b"%PDF-1.7\nfixture"
+    with patch.object(page_fetch, "_download_pdf", return_value=(
+            "https://example.org/scan.pdf", "application/pdf", body)), \
+            patch.object(page_fetch, "_pdf_command", side_effect=[b"Pages: 2\n", b"tiny"]), \
+            pytest.raises(page_fetch.FetchError) as caught:
+        page_fetch.fetch_pdf_text("https://example.org/scan.pdf")
+    assert caught.value.failure_class == "no_extractable_text"
+    with pytest.raises(ValueError):
+        page_fetch.fetch_pdf_text("https://example.org/a.pdf", max_pages=0)
+
+
+def test_mcp_pdf_contract_calls_reference_extractor():
+    packet = {"url": "https://example.org/a.pdf", "title": "Paper", "text": "Evidence",
+              "executor": "cpu_single", "sha256": "a" * 64}
+    with patch.object(mcp, "fetch_pdf_text", return_value=packet) as fetch:
+        result = mcp.tool_call({"name": "fetch_pdf_text", "arguments": {
+            "url": "https://example.org/a.pdf", "max_chars": 5000, "max_pages": 10}}, "")
+    assert not result["isError"]
+    fetch.assert_called_once_with("https://example.org/a.pdf", 5000, 10)

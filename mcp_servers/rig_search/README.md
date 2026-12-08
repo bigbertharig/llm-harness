@@ -13,6 +13,13 @@ host matches the admitted source and it does not contain a known bot-check
 page. Rendered retrieval is never an automatic fallback. The old
 research assistant's `scrape_pages.py` is a batch CPU task; its fetcher is not
 exposed directly because it follows redirects without public-address checks.
+`fetch_pdf_text` applies the same public-host and redirect admission to a
+selected PDF, caps the download at 25 MB, verifies the PDF signature, and uses
+Poppler to extract at most the requested pages and characters. Its receipt
+includes the source byte count, SHA-256 digest, reported page count, extracted
+page bound, and `cpu_single` executor identity. Scanned/image-only PDFs are
+rejected for now rather than silently invoking OCR; OCR and richer document
+preparation belong in a later, explicitly bounded processing layer.
 The Orange Pi workers are reachable again, but dispatch from this MCP is not wired yet.
 The core uses the Python standard
 library; the direct DuckDuckGo adapter optionally uses `ddgs`.
@@ -161,7 +168,7 @@ is an existing extraction path to generalize. A future shared page receipt
 should carry source query/hit ID, URL, fetched time, status, content hash, and
 text length. Per-domain pacing belongs at the coordinator.
 
-Direct fetch failures return structured `failure_class`, `http_status`, and
+Direct page and PDF fetch failures return structured `failure_class`, `http_status`, and
 `retryable` fields so the manager can distinguish a permanent 404, origin bot
 blocking, rate limiting, a JavaScript-only application shell that needs the
 explicit renderer, and transient upstream failure. The executor identity

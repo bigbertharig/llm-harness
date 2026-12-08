@@ -928,6 +928,30 @@
         ],
         "type": "object"
       },
+      "fetch_pdf_text": {
+        "additionalProperties": false,
+        "properties": {
+          "max_chars": {
+            "maximum": 100000,
+            "minimum": 500,
+            "type": "integer"
+          },
+          "max_pages": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "url": {
+            "maxLength": 2048,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "search_web": {
         "additionalProperties": false,
         "properties": {

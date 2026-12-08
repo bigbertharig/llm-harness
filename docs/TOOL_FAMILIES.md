@@ -16,7 +16,21 @@ entry points or configured services; sibling checkout paths are deployment debt.
 
 See the [product boundary](../README.md#product-boundary) and [implementation status](../README.md#implementation-status).
 
-The Harness registry (`tools/tool_registry.json`) is the source of truth for tool identity, purpose, ownership, origin, and current bundle. `category` describes the job (search, local information, delegation, external, diagnostics); `origin` describes whether the capability is a rig tool or reaches another service; `family` is its current toolkit; `source_bundle` preserves where it began. The top-level `bundles` list includes provider toolkits even before their native tools have been audited. These fields do not grant permission. The generated dashboard catalog is a projection, and Gateway still chooses which surfaces a Chat or Coding turn may use.
+The Harness registry (`tools/tool_registry.json`) in the Pi-hosted Harness repository is
+the source of truth for tool identity, purpose, ownership, origin, current bundle, and
+standardized execution contracts. `category` describes the job (search, local information,
+delegation, external, diagnostics); `origin` describes whether the capability is a rig tool
+or reaches another service; `family` is its current toolkit; `source_bundle` preserves where
+it began. The top-level `bundles` list includes provider toolkits even before their native
+tools have been audited. These fields do not grant permission. The generated dashboard
+catalog is a projection, and Gateway still chooses which surfaces a Chat or Coding turn may
+use. Remote workers execute digest-verified deployments from the owning Pi repository; they
+are not alternate code authorities.
+
+One logical tool may later have single-CPU, CPU-swarm, LLM, or GPU-script implementations.
+Hardware variants retain one model-facing name and require a common result contract and
+equivalence validator before they are substitutable. See
+[logical tools and execution variants](TOOL_EXECUTION_VARIANTS.md).
 
 | Family | Current surfaces | Availability |
 | --- | --- | --- |
@@ -47,6 +61,8 @@ The 2026-11-18 Pi smoke used `punkpeye/awesome-mcp-servers` at commit `5fb385c3c
 
 1. Record an integration candidate with its real owner, origin, family, and observed status. A candidate is not a live tool.
 2. Implement the Harness MCP adapter and deterministic contract tests; bound inputs, output, time, and authority.
-3. Add it disabled to the registry. Review data movement and Chat/Coding access, then enable the dashboard projection.
+3. Add it disabled to the registry with its effect, data boundary, repeatability,
+   reconciliation, resource class, failure classes, and Pi-authoritative implementation
+   variant. Review data movement and Chat/Coding access, then enable the dashboard projection.
 4. Import the generated catalog into Gateway and Benchmarking, and test one tool roundtrip for each model family that will use it.
 5. Benchmark calling reliability and quality separately from catalog availability. Orchestration only receives model load instructions; it does not own this catalog.

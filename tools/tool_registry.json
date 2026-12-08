@@ -1,5 +1,13 @@
 {
   "schema_version": 1,
+  "tool_contract_schema": "harness-tool-contract/1",
+  "standardized_surfaces": [
+    "rig_search",
+    "rig_info",
+    "workspace_read",
+    "workspace_git",
+    "github_public"
+  ],
   "scope": "Unified harness tool inventory: dashboard, prototype, and external surfaces; dashboard catalog is a generated projection",
   "surfaces": {
     "rig_search": {
@@ -17,14 +25,50 @@
           "approval": "automatic"
         },
         {
+          "name": "fetch_pdf_text",
+          "approval": "automatic"
+        },
+        {
           "name": "search_fixture_web",
           "status": "prototype",
-          "implementation": "tools/fixtures/web_research_mcp.py"
+          "implementation": "tools/fixtures/web_research_mcp.py",
+          "contract": {
+            "data_boundary": "local",
+            "resource_class": "cpu_light",
+            "variants": [
+              {
+                "id": "cpu_single",
+                "executor": "cpu_single",
+                "status": "candidate",
+                "source_authority": "pi_repository",
+                "source_path": "tools/fixtures/web_research_mcp.py",
+                "placement_owner": "harness",
+                "execution_mode": "synchronous",
+                "resource_class": "cpu_light"
+              }
+            ]
+          }
         },
         {
           "name": "fetch_fixture_page",
           "status": "prototype",
-          "implementation": "tools/fixtures/web_research_mcp.py"
+          "implementation": "tools/fixtures/web_research_mcp.py",
+          "contract": {
+            "data_boundary": "local",
+            "resource_class": "cpu_light",
+            "variants": [
+              {
+                "id": "cpu_single",
+                "executor": "cpu_single",
+                "status": "candidate",
+                "source_authority": "pi_repository",
+                "source_path": "tools/fixtures/web_research_mcp.py",
+                "placement_owner": "harness",
+                "execution_mode": "synchronous",
+                "resource_class": "cpu_light"
+              }
+            ]
+          }
         }
       ],
       "backends": [
@@ -36,6 +80,72 @@
         "serpapi"
       ],
       "category": "search",
+      "origin": "internal",
+      "family": "internal",
+      "source_bundle": "internal",
+      "contract": {
+        "contract_version": 1,
+        "effect": "read",
+        "data_boundary": "public_network",
+        "execution_mode": "synchronous",
+        "result_mode": "inline",
+        "repeatability": "safe",
+        "reconciliation": "not_required",
+        "permission_owner": "gateway",
+        "resource_class": "network",
+        "variants": [
+          {
+            "id": "cpu_single",
+            "executor": "cpu_single",
+            "status": "active",
+            "source_authority": "pi_repository",
+            "source_path": "mcp_servers/rig_search/mcp_server.py",
+            "placement_owner": "harness",
+            "execution_mode": "synchronous",
+            "resource_class": "network"
+          }
+        ],
+        "failure_classes": [
+          "invalid_request",
+          "permission_denied",
+          "boundary_denied",
+          "not_found",
+          "rate_limited",
+          "timeout",
+          "result_limit",
+          "upstream_unavailable",
+          "internal_error"
+        ],
+        "limits": {
+          "timeout_seconds": 15,
+          "max_result_bytes": 2000000
+        }
+      }
+    },
+    "research_tools": {
+      "owner": "research-tools",
+      "status": "candidate",
+      "implementation": "research-tools-mcp",
+      "contract_source": "research-tool-manifest/1",
+      "purpose": "Deterministic discovery planning, retrieval admission, normalization, deduplication, and work-item preparation shared by topic, people, contact, and event research",
+      "tools": [
+        {
+          "name": "plan_url_discovery"
+        },
+        {
+          "name": "prepare_research_windows"
+        },
+        {
+          "name": "normalize_research_results"
+        },
+        {
+          "name": "deduplicate_research_results"
+        },
+        {
+          "name": "prepare_research_fetches"
+        }
+      ],
+      "category": "local_info",
       "origin": "internal",
       "family": "internal",
       "source_bundle": "internal"
@@ -187,7 +297,42 @@
       "category": "local_info",
       "origin": "internal",
       "family": "internal",
-      "source_bundle": "internal"
+      "source_bundle": "internal",
+      "contract": {
+        "contract_version": 1,
+        "effect": "read",
+        "data_boundary": "private_network",
+        "execution_mode": "synchronous",
+        "result_mode": "inline",
+        "repeatability": "safe",
+        "reconciliation": "not_required",
+        "permission_owner": "gateway",
+        "resource_class": "network",
+        "variants": [
+          {
+            "id": "cpu_single",
+            "executor": "cpu_single",
+            "status": "active",
+            "source_authority": "pi_repository",
+            "source_path": "tools/rig_info_mcp.py",
+            "placement_owner": "harness",
+            "execution_mode": "synchronous",
+            "resource_class": "network"
+          }
+        ],
+        "failure_classes": [
+          "invalid_request",
+          "permission_denied",
+          "upstream_unavailable",
+          "timeout",
+          "result_limit",
+          "internal_error"
+        ],
+        "limits": {
+          "timeout_seconds": 15,
+          "max_result_bytes": 12000
+        }
+      }
     },
     "workspace_read": {
       "owner": "llm-harness",
@@ -219,7 +364,42 @@
       "category": "local_info",
       "origin": "internal",
       "family": "internal",
-      "source_bundle": "internal"
+      "source_bundle": "internal",
+      "contract": {
+        "contract_version": 1,
+        "effect": "read",
+        "data_boundary": "local",
+        "execution_mode": "synchronous",
+        "result_mode": "inline",
+        "repeatability": "safe",
+        "reconciliation": "not_required",
+        "permission_owner": "gateway",
+        "resource_class": "cpu_light",
+        "variants": [
+          {
+            "id": "cpu_single",
+            "executor": "cpu_single",
+            "status": "active",
+            "source_authority": "pi_repository",
+            "source_path": "tools/workspace_read_mcp.py",
+            "placement_owner": "harness",
+            "execution_mode": "synchronous",
+            "resource_class": "cpu_light"
+          }
+        ],
+        "failure_classes": [
+          "invalid_request",
+          "permission_denied",
+          "boundary_denied",
+          "not_found",
+          "result_limit",
+          "internal_error"
+        ],
+        "limits": {
+          "timeout_seconds": 10,
+          "max_result_bytes": 12000
+        }
+      }
     },
     "local_rag_fixture": {
       "owner": "llm-harness",
@@ -414,7 +594,43 @@
       "category": "local_info",
       "origin": "internal",
       "family": "internal",
-      "source_bundle": "internal"
+      "source_bundle": "internal",
+      "contract": {
+        "contract_version": 1,
+        "effect": "read",
+        "data_boundary": "local",
+        "execution_mode": "synchronous",
+        "result_mode": "inline",
+        "repeatability": "safe",
+        "reconciliation": "not_required",
+        "permission_owner": "gateway",
+        "resource_class": "cpu_light",
+        "variants": [
+          {
+            "id": "cpu_single",
+            "executor": "cpu_single",
+            "status": "active",
+            "source_authority": "pi_repository",
+            "source_path": "tools/workspace_git_mcp.py",
+            "placement_owner": "harness",
+            "execution_mode": "synchronous",
+            "resource_class": "cpu_light"
+          }
+        ],
+        "failure_classes": [
+          "invalid_request",
+          "permission_denied",
+          "boundary_denied",
+          "not_found",
+          "timeout",
+          "result_limit",
+          "internal_error"
+        ],
+        "limits": {
+          "timeout_seconds": 8,
+          "max_result_bytes": 12000
+        }
+      }
     },
     "github_public": {
       "owner": "llm-harness",
@@ -454,7 +670,45 @@
       "category": "external",
       "origin": "external",
       "family": "github",
-      "source_bundle": "github"
+      "source_bundle": "github",
+      "contract": {
+        "contract_version": 1,
+        "effect": "read",
+        "data_boundary": "public_network",
+        "execution_mode": "synchronous",
+        "result_mode": "inline",
+        "repeatability": "safe",
+        "reconciliation": "not_required",
+        "permission_owner": "gateway",
+        "resource_class": "network",
+        "variants": [
+          {
+            "id": "cpu_single",
+            "executor": "cpu_single",
+            "status": "active",
+            "source_authority": "pi_repository",
+            "source_path": "tools/github_public_mcp.py",
+            "placement_owner": "harness",
+            "execution_mode": "synchronous",
+            "resource_class": "network"
+          }
+        ],
+        "failure_classes": [
+          "invalid_request",
+          "permission_denied",
+          "boundary_denied",
+          "not_found",
+          "rate_limited",
+          "timeout",
+          "result_limit",
+          "upstream_unavailable",
+          "internal_error"
+        ],
+        "limits": {
+          "timeout_seconds": 15,
+          "max_result_bytes": 2000000
+        }
+      }
     }
   },
   "bundles": {

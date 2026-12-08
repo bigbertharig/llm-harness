@@ -16,7 +16,7 @@ class ToolProfile:
 
 TOOL_PROFILES = {
     "public_research": ToolProfile("public_research", frozenset({
-        "search_web", "fetch_page"}), "web_page"),
+        "search_web", "fetch_page", "fetch_pdf_text"}), "web_page"),
     "workspace_read": ToolProfile("workspace_read", frozenset({
         "list_workspace_files", "find_workspace_files", "read_workspace_file",
         "read_workspace_document_chunk", "search_workspace_text",
