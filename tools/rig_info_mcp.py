@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Read-only MCP projection of the gateway dashboard's rig and activity data."""
+"""Read-only MCP projection of the gateway's live rig and model data."""
 
 import argparse
 from datetime import datetime, timezone
 import json
 import os
 import sys
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -14,22 +14,12 @@ TOOLS = [
     ("get_rig_status", "Report rig reachability, controller heartbeat, GPU scan, availability, loaded profiles, claims, and safety guard."),
     ("get_model_status", "List the dashboard's active and candidate models with roles."),
     ("get_benchmark_status", "Summarize active and recent benchmark lanes and campaigns."),
-    ("get_orchestration_status", "Read orchestration brain, worker, and active batch status."),
-    ("get_orchestration_diagnostics", "Check orchestration brain and worker heartbeats."),
-    ("get_orchestration_activity", "Page through an active or last-day batch event journal."),
 ]
 SCHEMA = {"type": "object", "properties": {}, "additionalProperties": False}
-ACTIVITY_SCHEMA = {"type": "object", "properties": {
-    "batch_id": {"type": "string", "description": "Active or recently finished batch ID"},
-    "after": {"type": "integer", "minimum": 0, "description": "Cursor from a previous page"}},
-    "required": ["batch_id"], "additionalProperties": False}
 ROUTES = {
     "get_rig_status": "/v1/manager/status",
     "get_model_status": "/dashboard/api/models",
     "get_benchmark_status": "/dashboard/api/benchmarks",
-    "get_orchestration_status": "/dashboard/api/orchestration",
-    "get_orchestration_diagnostics": "/dashboard/api/orchestration/diagnostics",
-    "get_orchestration_activity": "/dashboard/api/orchestration/activity",
 }
 
 
@@ -47,8 +37,6 @@ def read(base, name, arguments=None):
     if os.environ.get("LLM_GATEWAY_API_KEY"):
         headers["Authorization"] = "Bearer " + os.environ["LLM_GATEWAY_API_KEY"]
     path = ROUTES[name]
-    if name == "get_orchestration_activity":
-        path += "?" + urlencode(arguments)
     with urlopen(Request(base + path, headers=headers), timeout=15) as response:
         data = json.load(response)
     if not isinstance(data, dict) or "error" in data:
@@ -57,8 +45,6 @@ def read(base, name, arguments=None):
 
 
 def project(name, data):
-    if name in ("get_orchestration_status", "get_orchestration_diagnostics", "get_orchestration_activity"):
-        return data
     if name == "get_rig_status":
         controller = data.get("controller") or {}
         active = controller.get("active") or {}
@@ -133,17 +119,12 @@ def main():
                 respond(ident, {})
             elif method == "tools/list":
                 respond(ident, {"tools": [{"name": name, "description": description,
-                                           "inputSchema": ACTIVITY_SCHEMA if name == "get_orchestration_activity" else SCHEMA}
+                                           "inputSchema": SCHEMA}
                                           for name, description in TOOLS]})
             elif method == "tools/call":
                 params = packet.get("params") or {}
                 name, arguments = params.get("name"), params.get("arguments") or {}
-                valid_activity = (name == "get_orchestration_activity" and
-                                  isinstance(arguments.get("batch_id"), str) and
-                                  0 < len(arguments["batch_id"]) <= 160 and
-                                  set(arguments) <= {"batch_id", "after"} and
-                                  isinstance(arguments.get("after", 0), int) and arguments.get("after", 0) >= 0)
-                if name not in ROUTES or (not valid_activity if name == "get_orchestration_activity" else arguments != {}):
+                if name not in ROUTES or arguments != {}:
                     result = {"isError": True, "content": [{"type": "text", "text": "unknown tool or arguments"}]}
                 else:
                     try:

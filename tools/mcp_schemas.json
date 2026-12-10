@@ -867,34 +867,6 @@
         "properties": {},
         "type": "object"
       },
-      "get_orchestration_activity": {
-        "additionalProperties": false,
-        "properties": {
-          "after": {
-            "description": "Cursor from a previous page",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "batch_id": {
-            "description": "Active or recently finished batch ID",
-            "type": "string"
-          }
-        },
-        "required": [
-          "batch_id"
-        ],
-        "type": "object"
-      },
-      "get_orchestration_diagnostics": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "get_orchestration_status": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
       "get_rig_status": {
         "additionalProperties": false,
         "properties": {},

@@ -21,6 +21,7 @@ def test_tool_list_and_loopback_boundary():
     assert run.returncode == 0, run.stderr
     names = [tool["name"] for tool in json.loads(run.stdout)["result"]["tools"]]
     assert names == [name for name, _ in rig_info.TOOLS]
+    assert all("orchestration" not in name for name in names)
     for bad in ("https://example.com", "http://10.0.0.2:8080", "http://127.0.0.1:8080/other"):
         try:
             rig_info.endpoint(bad)

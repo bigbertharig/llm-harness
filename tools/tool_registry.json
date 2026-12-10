@@ -267,7 +267,7 @@
       "owner": "llm-harness",
       "status": "dashboard",
       "implementation": "tools/rig_info_mcp.py",
-      "purpose": "Read-only rig, model, benchmark, and orchestration status through gateway APIs",
+      "purpose": "Read-only rig, model, and benchmark status through gateway APIs",
       "tools": [
         {
           "name": "get_rig_status",
@@ -279,18 +279,6 @@
         },
         {
           "name": "get_benchmark_status",
-          "approval": "automatic"
-        },
-        {
-          "name": "get_orchestration_status",
-          "approval": "automatic"
-        },
-        {
-          "name": "get_orchestration_diagnostics",
-          "approval": "automatic"
-        },
-        {
-          "name": "get_orchestration_activity",
           "approval": "automatic"
         }
       ],
