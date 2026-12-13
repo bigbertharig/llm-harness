@@ -251,3 +251,25 @@ def test_recovery_refuses_checkpoint_without_proven_job_attempt(tmp_path):
     assert status['state'] == 'reconciliation_required'
     assert 'never started' in status['receipt']['message']
     assert [e['type'] for e in restarted.events(run_id)['events']].count('job.started') == 0
+
+
+def test_cancel_and_reconnect_keep_peer_input_isolated(tmp_path):
+    def unexpected_dispatch(**kwargs):
+        pytest.fail("reconnect must not start a new execution")
+
+    api = RunAPI(tmp_path, unexpected_dispatch, {})
+    tasks = [dict(schema=SCHEMA, request_id=name, prompt="same task")
+             for name in ("turn-a", "turn-b")]
+    first, second = [api.submit(task)["run_id"] for task in tasks]
+    assert first != second
+    packet = dict(schema=SCHEMA, request_id="steer-b", mode="steer", content="peer marker")
+    api.input(second, packet)
+    assert api.cancel(first)["state"] == "cancelled"
+
+    resumed = RunAPI(tmp_path, unexpected_dispatch, {})
+    for task, run in zip(reversed(tasks), (second, first)):
+        assert resumed.submit(task)["run_id"] == run
+    assert resumed.status(first)["state"] == "cancelled"
+    assert resumed.status(first)["pending_inputs"] == []
+    assert resumed.status(second)["state"] == "queued"
+    assert resumed.input(second, packet)["pending_inputs"] == ["steer-b"]

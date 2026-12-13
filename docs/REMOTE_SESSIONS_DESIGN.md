@@ -116,3 +116,11 @@ The harness should authorize every tool invocation from the current server-side 
 ## Related work
 
 `docs/research/subagent_delegation_matrix_2026-11-04.md` documents the manager-ready child route and prompt research. `docs/research/async_tool_completion_contract_2026-10-27.md` covers durable tool completion. `docs/research/model_harness_context_matrix_2026-11-05.md` records current six-harness and model-size comparisons.
+
+## Run journal acceptance | December 13
+
+The direct HTTP experiment recorded in Benchmarking used client-supplied conversation history. Restoring a model context or replaying a transcript cannot establish whether an agent action executed. Harness retains its own run ID, input IDs, approval history, dispatch attempts, event cursor and terminal receipt. Keep provider bindings outside tool-visible instructions. GPU assignment and checkpoint residency belong to Orchestration.
+
+The two-run regression in tests/test_run_api.py uses identical prompts with different request IDs. It cancels one queued run, reopens the journal and replays submissions in reverse order. The peer's pending input must remain isolated and must be accepted once. The uncertain dispatch regression separately requires reconciliation before any retry.
+
+For the next live test, disconnect a viewer while a tool call is pending. Have Gateway reauthorize the viewer and replay events after the acknowledged cursor. Confirm the run continued and no tool action was duplicated. Then explicitly cancel only the selected run and verify a peer on the other provider can finish. An interrupted write with no durable outcome stays pending reconciliation. This scenario remains to be run with live providers.
