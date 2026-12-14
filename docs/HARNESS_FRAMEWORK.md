@@ -94,6 +94,25 @@ Harness does not add hidden sampler policy. Task contract v4 permits up to four 
 the text-call fallback to one strict JSON object; named tests, source paths, and symbols take priority
 over broad documentation searches.
 
+For local children without tools, `delegate_task` accepts an optional
+`result_format`. The default `report` keeps evidence and verification in the
+answer. Choose `json_object` for named fields or `python_expression` for a
+single expression. Specify names, types and acceptance criteria in the task.
+The same format applies to the existing single repair after truncation.
+For example, the following request uses the manager's local candidate selection.
+
+```json
+{"agent_type":"coding","task":"Extract port (integer) and debug (boolean) from port=8181 debug=false.","result_format":"json_object"}
+```
+
+Check the MCP error flag first. The receipt includes the requested format and
+the answer remains text. Harness requires a normal stop and parses the result.
+It rejects arrays, duplicate keys and nonstandard constants in JSON object mode.
+Python expressions are parsed without execution. Syntax alone cannot verify
+field names, types, semantics or safe behavior. Validate against the task and
+never evaluate a child response directly. Use a report when the assignment
+needs tools, citations or a narrative explanation.
+
 The P1 parent-boundary regression runs the real delegation MCP adapter and child wrapper with controlled
 child outcomes. Timeout and cancellation produce one error response and one saved failure receipt,
 release the child reservation once, and never retry or invent an answer. A reservation-release failure

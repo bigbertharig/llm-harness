@@ -24,9 +24,15 @@ as shallow partial clones on a networked workstation and copied to the Pi becaus
 reach GitHub over HTTPS during this session. Current working-tree files are present; older history
 and some unneeded blobs are not. Record a new commit here if any reference is refreshed.
 
-Refresh:
+## Review before refreshing
 
-```bash
-git -C ~/deepseek-harness pull --ff-only
-git -C ~/codex pull --ff-only
-```
+The six reference checkout revisions above were confirmed on the Pi on
+2026-12-13. [Upstream heads](EXTERNAL_REPOS.md#upstream-watch) record the
+independent GitHub observations. The Pi search source checkout in
+`~/services/searxng-src` was at cccbc9e158b0.
+
+Inspect a clean checkout, verify its origin and fetch the relevant branch
+without moving the reviewed revision. Review source, notices and behavior in
+a separate worktree. Shallow clones may need more history. Preserve the
+old pin and append the new revision, rationale, local adaptations and test
+receipt when a change is adopted.

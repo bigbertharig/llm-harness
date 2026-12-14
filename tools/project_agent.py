@@ -28,7 +28,8 @@ from harness_core import (DocumentDriverError, MCPResultError, RunRecorder, admi
 from child_public_tools import call_tool, parse_requests
 from child_public_tools import MAX_MCP_LINE_CHARS
 from ready_roster import fetch_ready_roster
-from subagent_contract import CONTRACT_VERSION, child_system_prompt, child_task_envelope
+from subagent_contract import (CONTRACT_VERSION, child_system_prompt, child_task_envelope,
+                               matches_result_format, validate_result_request)
 from workspace_read_mcp import TOOLS as WORKSPACE_TOOL_DEFINITIONS
 from workspace_git_mcp import TOOLS as WORKSPACE_GIT_TOOL_DEFINITIONS
 from workspace_coding_mcp import TOOLS as WORKSPACE_CODING_TOOL_DEFINITIONS
@@ -322,7 +323,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
               agent_type: str, tool_profile: str = 'none', tool_server: dict | None = None,
               workspace_root: Path | None = None, max_tokens: int = 1024,
               timeout_s: int = 180, max_tool_calls: int = 12,
-              conversation_id: str | None = None,
+              result_format: str = 'report', conversation_id: str | None = None,
               cancel_path: Path | None = None,
               evidence_blocks: list[dict] | None = None,
               journal_root: Path | None = None,
@@ -331,6 +332,9 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
               tool_selector=None, prior_turns=None, context_policy='agent',
               delayed_jobs: dict | None = None, _resume_state: dict | None = None) -> dict:
     """Run a bounded direct loop and return a model-neutral execution receipt."""
+    validate_result_request(result_format, tool_profile)
+    if result_format != 'report' and (context_policy != 'agent' or input_source is not None):
+        raise ValueError('structured results require a single delegated task')
     if type(max_tokens) is not int or not 1 <= max_tokens <= MAX_AGENT_OUTPUT_TOKENS:
         raise ValueError(f'max_tokens must be between 1 and {MAX_AGENT_OUTPUT_TOKENS}')
     if type(timeout_s) is not int or not 1 <= timeout_s <= MAX_AGENT_TIMEOUT_SECONDS:
@@ -417,7 +421,8 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
         prior_messages.extend([
             {'role': 'user', 'content': turn['prompt']},
             {'role': 'assistant', 'content': turn['answer']}])
-    current_envelope = prompt.strip() if context_policy == 'conversation' else child_task_envelope(prompt)
+    current_envelope = prompt.strip() if context_policy == 'conversation' else child_task_envelope(
+        prompt, result_format=result_format)
     messages = [{'role': 'system', 'content': system},
                 *prior_messages,
                 {'role': 'user', 'content': current_envelope},
@@ -585,10 +590,12 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
             tools_enabled = False
             target_chars = max(200, min(2000, max_tokens * 2))
             messages.append({'role': 'assistant', 'content': answer})
+            requirement = ('Keep only the result, essential evidence, actual verification, and limitations.'
+                           if result_format == 'report' else
+                           f"Return only one {result_format.replace('_', ' ')} without Markdown or explanation.")
             messages.append({'role': 'user', 'content':
                 f'FINAL FORMAT REPAIR: The prior answer was truncated. Rewrite the complete '
-                f'answer in at most {target_chars} characters. Keep only the result, essential '
-                'evidence, actual verification, and limitations. Do not request tools.'})
+                f'answer in at most {target_chars} characters. {requirement} Do not request tools.'})
         elif decision.action == "fail":
             error = decision.reason
         return decision.action
@@ -1027,6 +1034,10 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
     verification = coding_verification(tool_calls) if tool_profile == 'workspace_coding' else None
     if not error and verification and verification['status'] == 'stale_after_write':
         error = 'post-edit verification is stale; the check ran before the final edit'
+    if not error and result_format != 'report' and (
+            not steps or steps[-1].get('finish_reason') != 'stop'
+            or not matches_result_format(answer, result_format)):
+        error = f'expected complete {result_format} result'
     if job_continuation_written:
         continuation = read_job_continuation(journal_root, recorder.run_id)
         continuation['final'] = {
@@ -1046,7 +1057,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
             recorder.emit('run.succeeded', payload={'reason': 'completed'})
     duration = round(time.monotonic() - started, 2)
     return {'engine': 'big-bertha-project-agent', 'engine_version': 2,
-            'task_contract_version': CONTRACT_VERSION,
+            'task_contract_version': CONTRACT_VERSION, 'result_format': result_format,
             'route': route, 'model': expected_model, 'tool_profile': tool_profile,
             'generation_settings_source': 'provider_default' if provider else 'runtime_profile',
             'provider_mode': 'direct' if provider else 'gateway_ready',

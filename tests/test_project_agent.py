@@ -22,6 +22,33 @@ def packet(text, finish='stop', usage=None, **metadata):
 
 
 class ProjectAgentTests(unittest.TestCase):
+    def test_explicit_result_format_is_checked_before_success(self):
+        for fmt, answer, valid in [
+                ('json_object', '{"id": 1}', True),
+                ('json_object', '{"id": 1, "id": 2}', False),
+                ('json_object', '{"id": NaN}', False),
+                ('json_object', '[1]', False),
+                ('json_object', 'Here is the result: {}', False),
+                ('python_expression', 'a is not None', True),
+                ('python_expression', '1 / 0', True),  # Parsed, never evaluated.
+                ('python_expression', 'a = 1', False),
+                ('python_expression', '```python\n42\n```', False)]:
+            with self.subTest(fmt=fmt, answer=answer), patch(
+                    'project_agent.fetch_ready_roster', return_value=READY):
+                seen = []
+                def complete(*args):
+                    seen.append(args[2][1]['content'])
+                    return packet(answer)
+                result = project_agent.run_agent(gateway='http://gateway', route='gpu-rig/test',
+                    expected_model='test:1b', prompt='one check', agent_type='coding',
+                    result_format=fmt, complete=complete)
+                self.assertEqual(result['result_format'], fmt)
+                self.assertIn('Verify the result silently', seen[0])
+                self.assertNotIn('Cite the specific evidence', seen[0])
+                self.assertEqual(not result['error'], valid)
+                if not valid:
+                    self.assertIn('expected complete', result['error'])
+
     def test_coding_verification_tracks_final_edit(self):
         verify = project_agent.coding_verification
         write = {'tool': 'write_workspace_file', 'is_error': False}
@@ -422,6 +449,20 @@ class ProjectAgentTests(unittest.TestCase):
         self.assertEqual(result['evidence_provenance'][0]['origin'], 'Transfer/report.md')
         self.assertNotIn(injection, json.dumps(result))
         self.assertEqual(result['run']['phase'], 'succeeded')
+
+    def test_format_survives_truncation_repair(self):
+        history = []
+        replies = iter([packet('{"x":', finish='length'), packet('{"x":1}')])
+        def complete(*args):
+            history.append(args[2][-1]['content'])
+            return next(replies)
+        with patch('project_agent.fetch_ready_roster', return_value=READY):
+            result = project_agent.run_agent(
+                gateway='http://gateway', route='gpu-rig/test', expected_model='test:1b',
+                prompt='answer', agent_type='coding', result_format='json_object', complete=complete)
+        self.assertIsNone(result['error'])
+        self.assertIn('only one json object', history[1])
+        self.assertNotIn('essential evidence', history[1])
 
     def test_truncated_final_answer_is_not_reported_as_success(self):
         replies = iter([packet('partial answer', finish='length'),

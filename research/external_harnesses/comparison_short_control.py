@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.request
 
-HOME = Path('/home/bryan')
+HOME = Path.home()
 ROOT = HOME / 'llm-harness'
 GATEWAY = 'http://127.0.0.1:8080'
 ROUTE = os.environ.get('HARNESS_TEST_ROUTE', 'gpu-rig/coder-30b')

@@ -53,7 +53,7 @@ async def main():
 asyncio.run(main())
 '''
     (out / 'nanobot_trial.py').write_text(code)
-    cmd = ['/home/bryan/harness-runtimes/nanobot-0.3.5/venv/bin/python',
+    cmd = [str(Path.home() / "harness-runtimes/nanobot-0.3.5/venv/bin/python"),
            str(out / 'nanobot_trial.py'), str(out), system + '\n\n' + prompt, json.dumps(targets)]
     started = time.monotonic()
     try:
@@ -120,7 +120,7 @@ async def main():
 asyncio.run(main())
 '''
     (out / 'short_trial.py').write_text(code)
-    command = ['/home/bryan/harness-runtimes/nanobot-0.3.5/venv/bin/python',
+    command = [str(Path.home() / "harness-runtimes/nanobot-0.3.5/venv/bin/python"),
                str(out / 'short_trial.py'), str(out), json.dumps(short.PROMPTS)]
     proc = subprocess.run(command, input='', text=True, capture_output=True,
                           cwd=out / 'workspace', timeout=300)

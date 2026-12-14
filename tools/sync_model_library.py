@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DESTINATION = ROOT / "tools/model_catalog.json"
-DEFAULT_SOURCE = Path("/media/bryan/shared/plans/shoulders/benchmarking/model_library_export.json")
+DEFAULT_SOURCE = Path("/mnt/shared/plans/shoulders/benchmarking/model_library_export.json")
 
 
 def load_source(path: Path) -> dict:

@@ -22,6 +22,7 @@ from child_public_tools import discover_tools
 from child_policy import guard_child_run
 from harness_core import get_tool_profile
 from project_agent import run_agent as run_project_agent
+from subagent_contract import validate_result_request
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL_REGISTRY = ROOT / 'tools/tool_registry.json'
@@ -217,7 +218,9 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
               max_tool_calls: int = 12,
               candidate_id: str | None = None, tool_profile: str = 'none',
               workspace_root: Path | None = None, min_context: int = 4096,
-              context_tokens: int | None = None, worker_strategy: str = 'auto') -> dict:
+              context_tokens: int | None = None, worker_strategy: str = 'auto',
+              result_format: str = 'report') -> dict:
+    validate_result_request(result_format, tool_profile, candidate_id)
     if max_tokens < 1 or max_tokens > 4096 or timeout_s < 1 or timeout_s > 600:
         raise ValueError('child budget outside allowed bounds')
     if type(max_tool_calls) is not int or not 1 <= max_tool_calls <= 12:
@@ -283,7 +286,7 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
         project = run_project_agent(
             gateway=gateway, route=child['route'], expected_model=child['model'],
             prompt=prompt, agent_type=agent_type, tool_profile=tool_profile,
-            tool_server=tool_bridge, workspace_root=workspace_root,
+            result_format=result_format, tool_server=tool_bridge, workspace_root=workspace_root,
             max_tokens=max_tokens, timeout_s=timeout_s,
             max_tool_calls=max_tool_calls,
             cancel_path=out.with_suffix('.cancel'), journal_root=out / 'journal')
@@ -309,6 +312,7 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
                    'engine': project['engine'], 'engine_version': project['engine_version'],
                    'run': project.get('run'),
                    'task_contract_version': project.get('task_contract_version', 1),
+                   'result_format': result_format,
                    'limits': project.get('limits'),
                    'tool_mode': 'project_agent' if tool_profile != 'none' else 'none',
                    'tool_calls': project['tool_calls'],

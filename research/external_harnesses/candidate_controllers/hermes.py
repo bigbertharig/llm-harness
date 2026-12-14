@@ -1,5 +1,6 @@
 """Hermes native MCP controller on its required, separate 27B/65K route."""
 
+from pathlib import Path
 import json
 import os
 import subprocess
@@ -7,7 +8,7 @@ import time
 import comparison_short_control as common
 
 
-HERMES = '/home/bryan/harness-runtimes/hermes/venv314/bin/hermes'
+HERMES = str(Path.home() / "harness-runtimes/hermes/venv314/bin/hermes")
 
 
 def run_hermes(out, prompt, server, target, system):

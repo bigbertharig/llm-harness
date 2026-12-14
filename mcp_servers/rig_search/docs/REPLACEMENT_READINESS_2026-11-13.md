@@ -39,7 +39,7 @@ empty results, error, cooldown, or exhausted budget. The response includes
 
 For local scripts, use `python3 search.py "query" --provider exa` after
 loading the private env. MCP children can use
-`python3 mcp_server.py --env-file /home/bryan/llm-harness/.env`; this is
+`python3 mcp_server.py --env-file /home/riguser/llm-harness/.env`; this is
 important for harnesses that isolate child process environments.
 
 ## Existing harness paths and replacement boundary
@@ -61,7 +61,7 @@ underlying engine without paid provider calls. The existing DDG and SearXNG
 lanes remain available as controls. Example:
 
 ```sh
-cd /home/bryan/llm-harness
+cd /home/riguser/llm-harness
 python3 research/external_harnesses/comparison_web_search.py pi --run-id rig-search-smoke --backend rig_search --case python_taskgroup
 ```
 
@@ -71,7 +71,7 @@ with `RIG_SEARCH_COMPARE_PROVIDERS` and explicit account budget review. The
 private `.env` caps are now Tavily 8, Exa 8, Firecrawl 8, and SerpApi 12
 requests per UTC month. The earlier trial used four requests each for Tavily,
 Exa, and Firecrawl, and eight for SerpApi. One later explicit MCP call to each
-paid provider succeeded. The Bryan Hellard comparison used one more call to
+paid provider succeeded. The Example Person comparison used one more call to
 each. Current recorded use is therefore 6, 6, 6, and 10 requests
 respectively, still below 5% of every published free allowance.
 These local counters do not include calls from other clients.

@@ -13,7 +13,7 @@ from urllib.request import urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from web_research_control import FACT, QUERY, Fixture
 
-SCRAPER = Path('/home/bryan/llm_orchestration/shared/plans/shoulders/research_assistant/scripts/scrape_pages.py')
+SCRAPER = Path(str(Path.home() / "llm_orchestration/shared/plans/shoulders/research_assistant/scripts/scrape_pages.py"))
 TOOLS = [
     {'name': 'search_fixture_web', 'description': 'Find a relevant page. Snippets omit the answer; fetch the page to answer.',
      'inputSchema': {'type': 'object', 'properties': {'query': {'type': 'string'}},

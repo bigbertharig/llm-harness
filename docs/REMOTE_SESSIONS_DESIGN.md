@@ -10,6 +10,14 @@ This extends the repo boundaries in [README](../README.md) and the [harness-mode
 
 The gateway mobile front door proxies a separate loopback mobile listener; it does not expose the administrative dashboard, manager API, or a harness backend. The rig and workers remain outside the tailnet, with no Tailscale-to-rig forwarding rule. A future harness session service must bind to loopback or a private Unix socket and enforce its own tool permissions. A command sandbox does not enforce network policy for host-side MCP processes, so every tool needs server-side capability and destination checks before broad remote agent work is enabled. Deployment-specific routing and firewall details belong in the gateway's linked operations docs, not in this harness design.
 
+## Provider and workload handoff
+
+The run contract uses an objective, explicit capabilities, workspace and artifact references, grants and budgets. Use stable run, attempt and request IDs for submission, additional input, cancellation and reconnection. Emit ordered events and one terminal receipt per attempt. Gateway persists its own conversation projection and never edits the run journal.
+
+Keep provider limits explicit. A direct provider does not require a Gateway deployment. A Gateway adapter must honor the ready roster and the offered model, context and output limits. Record unknown features as unknown. Tools may run via authorized MCP calls independently of the agent engine. Tool access does not imply authority to reserve or reconfigure a machine.
+
+For multi-host evaluation, pin the exact workload fixture, sharding input, expected merge digest, tool versions and replay rules here. Gateway dispatches authorized work. Orchestration reports local model readiness. Benchmarking owns comparative timing and conclusions. Check [the test playbook](HARNESS_TEST_PLAYBOOK.md) before adding a reusable evaluation.
+
 ## Session behavior
 
 - Give each session a stable opaque ID, creation time, owner (one operator initially), selected offered route/role, state, and monotonic event sequence. Persist messages, tool calls/results, approvals, compaction checkpoints, child session links, and terminal outcome in an append-only record. Keep credentials and raw secrets out of records and event payloads.
@@ -116,3 +124,11 @@ The harness should authorize every tool invocation from the current server-side 
 ## Related work
 
 `docs/research/subagent_delegation_matrix_2026-11-04.md` documents the manager-ready child route and prompt research. `docs/research/async_tool_completion_contract_2026-10-27.md` covers durable tool completion. `docs/research/model_harness_context_matrix_2026-11-05.md` records current six-harness and model-size comparisons.
+
+## Run journal acceptance | December 13
+
+The direct HTTP experiment recorded in Benchmarking used client-supplied conversation history. Restoring a model context or replaying a transcript cannot establish whether an agent action executed. Harness retains its own run ID, input IDs, approval history, dispatch attempts, event cursor and terminal receipt. Keep provider bindings outside tool-visible instructions. GPU assignment and checkpoint residency belong to Orchestration.
+
+The two-run regression in tests/test_run_api.py uses identical prompts with different request IDs. It cancels one queued run, reopens the journal and replays submissions in reverse order. The peer's pending input must remain isolated and must be accepted once. The uncertain dispatch regression separately requires reconciliation before any retry.
+
+For the next live test, disconnect a viewer while a tool call is pending. Have Gateway reauthorize the viewer and replay events after the acknowledged cursor. Confirm the run continued and no tool action was duplicated. Then explicitly cancel only the selected run and verify a peer on the other provider can finish. An interrupted write with no durable outcome stays pending reconciliation. This scenario remains to be run with live providers.
