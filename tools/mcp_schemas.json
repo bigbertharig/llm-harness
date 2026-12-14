@@ -718,6 +718,15 @@
             "minimum": 1,
             "type": "integer"
           },
+          "result_format": {
+            "description": "Default report. For tool-free local children request json_object or python_expression. Only syntax is checked. Verify content before use.",
+            "enum": [
+              "report",
+              "json_object",
+              "python_expression"
+            ],
+            "type": "string"
+          },
           "task": {
             "description": "One bounded, self-contained goal. Include relevant paths, constraints, and the desired output.",
             "maxLength": 4000,

@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from gateway_subagent import run_child
+from subagent_contract import RESULT_FORMATS
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--parent-route', default=os.environ.get('SUBAGENT_PARENT_ROUTE'))
@@ -55,6 +56,8 @@ TOOL = {'name': 'delegate_task',
                                     'description': 'Concrete conditions the child result must satisfy.'},
             'verification': {'type': 'string', 'minLength': 1, 'maxLength': 1000,
                              'description': 'Checks the child should perform or evidence it should return.'},
+            'result_format': {'type': 'string', 'enum': list(RESULT_FORMATS),
+                              'description': 'Default report. For tool-free local children request json_object or python_expression. Only syntax is checked. Verify content before use.'},
             'max_tool_calls': {'type': 'integer', 'minimum': 1, 'maximum': 12,
                                'description': 'Maximum tool calls for this task. Use the smallest evidence budget that can complete it.'},
             'candidate_id': {'type': 'string', 'minLength': 1, 'maxLength': 80,
@@ -193,12 +196,14 @@ def handle(packet):
         context_tokens = arguments.get('context_tokens')
         worker_strategy = arguments.get('worker_strategy', 'auto')
         tool_profile = arguments.get('tool_profile', 'none')
+        result_format = arguments.get('result_format', 'report')
         if (params.get('name') != TOOL['name'] or agent_type not in ('coding', 'research')
                 or not isinstance(task, str) or not 1 <= len(task) <= 4000
                 or (acceptance_criteria is not None and (not isinstance(acceptance_criteria, str)
                     or not 1 <= len(acceptance_criteria) <= 2000))
                 or (verification is not None and (not isinstance(verification, str)
                     or not 1 <= len(verification) <= 1000))
+                or result_format not in RESULT_FORMATS
                 or type(max_tool_calls) is not int or not 1 <= max_tool_calls <= 12
                 or (candidate_id is not None and (not isinstance(candidate_id, str)
                     or not 1 <= len(candidate_id) <= 80))
@@ -232,7 +237,8 @@ def handle(packet):
                                    max_tool_calls=max_tool_calls,
                                    candidate_id=candidate_id, tool_profile=tool_profile,
                                    workspace_root=config.workspace_root, min_context=min_context,
-                                   context_tokens=context_tokens, worker_strategy=worker_strategy)
+                                   context_tokens=context_tokens, worker_strategy=worker_strategy,
+                                   result_format=result_format)
                 result['receipt_id'] = child_id
                 (active_child_dir / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
                 return result

@@ -457,9 +457,17 @@ class GatewaySubagentRequest(unittest.TestCase):
         self.assertEqual(set(tools[1]['inputSchema']['properties']),
                          {'agent_type', 'task', 'acceptance_criteria', 'verification',
                           'minimum_context_tokens', 'context_tokens', 'worker_strategy',
-                          'tool_profile', 'max_tool_calls'})
+                          'tool_profile', 'max_tool_calls', 'result_format'})
         self.assertEqual(tools[1]['inputSchema']['properties']['agent_type']['enum'],
                          ['coding', 'research'])
+
+    def test_structured_format_requires_local_tool_free_child_before_admission(self):
+        for args in [dict(tool_profile='workspace_read'), dict(candidate_id='codex_luna')]:
+            with patch('gateway_subagent.fetch_ready_roster') as roster, self.assertRaisesRegex(
+                    ValueError, 'tool-free local child'):
+                run_child(parent_id='cloud/codex', agent_type='coding', prompt='inspect',
+                          out=Path('unused'), gateway='unused', result_format='json_object', **args)
+            roster.assert_not_called()
 
     def test_cloud_parent_mcp_exposes_local_only_tool(self):
         server = Path(__file__).resolve().parents[1] / 'tools/gateway_subagent_mcp.py'
@@ -472,6 +480,8 @@ class GatewaySubagentRequest(unittest.TestCase):
         tools = json.loads(proc.stdout)['result']['tools']
         self.assertEqual([row['name'] for row in tools],
                          ['list_local_agents', 'swap_local_agent_model', 'delegate_task'])
+        self.assertEqual(tools[-1]['inputSchema']['properties']['result_format']['enum'],
+                         ['report', 'json_object', 'python_expression'])
         self.assertEqual(tools[1]['inputSchema']['properties']['confirmation']['enum'],
                          ['swap local agent model'])
         tool = tools[2]
@@ -479,7 +489,7 @@ class GatewaySubagentRequest(unittest.TestCase):
         self.assertEqual(set(tool['inputSchema']['properties']),
                          {'agent_type', 'task', 'acceptance_criteria', 'verification',
                           'candidate_id', 'minimum_context_tokens', 'context_tokens',
-                          'worker_strategy', 'tool_profile', 'max_tool_calls'})
+                          'worker_strategy', 'tool_profile', 'max_tool_calls', 'result_format'})
         self.assertEqual(tool['inputSchema']['properties']['candidate_id']['maxLength'], 80)
         self.assertIn('loaded shared model', tool['description'])
         self.assertEqual(tool['inputSchema']['properties']['tool_profile']['enum'],
