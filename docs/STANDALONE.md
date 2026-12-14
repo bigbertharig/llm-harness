@@ -1,5 +1,9 @@
 # Standalone Harness
 
+Keep real provider files outside the checkout or in a private
+`*.local.json` file. Store receipts under ignored `results/`. Use synthetic
+tasks and inspect outputs for private paths and prompt text before sharing.
+
 Active source interface, validated with a local fake provider. No cloud account is required
 for the deterministic installation check. Install this repository with `python -m pip install .`.
 This package currently targets POSIX hosts; its file locks use `fcntl`.

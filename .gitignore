@@ -9,3 +9,10 @@ results/
 # Python distribution build output
 /build/
 *.egg-info/
+
+# Private provider settings and local credentials
+.env.*
+!.env.example
+*.local.json
+*.key
+*.pem
