@@ -12,19 +12,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DESTINATION = ROOT / "tools/model_catalog.json"
-DEFAULT_SOURCE = Path("/media/bryan/shared/plans/shoulders/benchmarking/model_library_export.json")
+DEFAULT_SOURCE = ROOT.parent / "benchmarking" / "model_library_export.json"
 
 
 def load_source(path: Path) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
-    if doc.get("schema") != "gpu-rig-model-library/1":
+    if doc.get("schema") != "gpu-rig-model-library/2":
         raise ValueError("unsupported model-library export")
     payload = {key: value for key, value in doc.items() if key != "source_sha256"}
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"),
                                        ensure_ascii=True).encode("utf-8")).hexdigest()
     if digest != doc.get("source_sha256"):
         raise ValueError("model-library export hash mismatch")
-    if not isinstance(doc.get("registry", {}).get("models"), dict) or not isinstance(doc.get("roles", {}).get("roles"), dict):
+    if not isinstance(doc.get("registry", {}).get("models"), dict) or not isinstance(doc.get("resolved_profiles"), dict):
         raise ValueError("incomplete model-library export")
     return doc
 
@@ -39,10 +39,8 @@ def projection(source: Path) -> dict:
                        "profiles": {name: {"context_limit": profile.get("runtime", {}).get("ctx_size"),
                                            "good_for": profile.get("good_for", [])}
                                     for name, profile in resolved.items()}}
-    return {"schema": "harness-model-library/1", "source_sha256": doc["source_sha256"],
+    return {"schema": "harness-model-library/2", "source_sha256": doc["source_sha256"],
             "models": models,
-            "roles": {name: {"model": row["model"], "profile": row.get("profile")}
-                      for name, row in doc["roles"]["roles"].items()},
             "load_recipes": doc["load_recipes"]["recipes"],
             "subagent_catalog": doc["subagent_catalog"]["candidates"]}
 

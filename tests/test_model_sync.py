@@ -14,11 +14,10 @@ import sync_model_library as importer  # noqa: E402
 class ModelPlanningImportTest(unittest.TestCase):
     def make_source(self, directory: Path) -> Path:
         payload = {
-            "schema": "gpu-rig-model-library/1",
+            "schema": "gpu-rig-model-library/2",
             "registry": {"models": {"fixture-model": {"status": "active"}}},
             "resolved_profiles": {"fixture-model": {"default": {
                 "runtime": {"ctx_size": 8192}, "good_for": ["coding"]}}},
-            "roles": {"roles": {"worker": {"model": "fixture-model", "profile": "default"}}},
             "load_recipes": {"recipes": {}},
             "subagent_catalog": {"candidates": {}},
         }
@@ -32,9 +31,9 @@ class ModelPlanningImportTest(unittest.TestCase):
     def test_projection_contains_planning_identity_not_loaded_state(self):
         with tempfile.TemporaryDirectory() as work:
             projected = importer.projection(self.make_source(Path(work)))
-        self.assertEqual(projected["schema"], "harness-model-library/1")
+        self.assertEqual(projected["schema"], "harness-model-library/2")
         self.assertTrue(projected["models"])
-        self.assertTrue(projected["roles"])
+        self.assertNotIn("roles", projected)
         for model in projected["models"].values():
             self.assertNotIn("ready", model)
             self.assertNotIn("gpu_ids", model)

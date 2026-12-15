@@ -219,6 +219,28 @@
       },
       "status": "active"
     },
+    "inkling-2:mini": {
+      "aliases": [],
+      "in_testing": false,
+      "profiles": {
+        "default": {
+          "context_limit": 16384,
+          "good_for": []
+        }
+      },
+      "status": "active"
+    },
+    "k2-horizon:36b-a4b": {
+      "aliases": [],
+      "in_testing": false,
+      "profiles": {
+        "default": {
+          "context_limit": 16384,
+          "good_for": []
+        }
+      },
+      "status": "active"
+    },
     "k2-v2-instruct:70b": {
       "aliases": [],
       "in_testing": true,
@@ -490,7 +512,7 @@
           "good_for": []
         },
         "interactive": {
-          "context_limit": 32768,
+          "context_limit": 16384,
           "good_for": []
         },
         "orchestration": {
@@ -565,7 +587,7 @@
           "good_for": []
         },
         "interactive": {
-          "context_limit": 65536,
+          "context_limit": 16384,
           "good_for": [
             "chatbot"
           ]
@@ -674,6 +696,32 @@
       },
       "status": "archived"
     },
+    "qwen4:35b-a3b": {
+      "aliases": [],
+      "in_testing": false,
+      "profiles": {
+        "default": {
+          "context_limit": 16384,
+          "good_for": []
+        },
+        "tools_thinking": {
+          "context_limit": 16384,
+          "good_for": []
+        }
+      },
+      "status": "active"
+    },
+    "ripple:65b-preview": {
+      "aliases": [],
+      "in_testing": false,
+      "profiles": {
+        "default": {
+          "context_limit": 16384,
+          "good_for": []
+        }
+      },
+      "status": "active"
+    },
     "smollm3:3b": {
       "aliases": [],
       "in_testing": false,
@@ -686,46 +734,8 @@
       "status": "active"
     }
   },
-  "roles": {
-    "brain": {
-      "model": "qwen3.6:27b",
-      "profile": "default"
-    },
-    "brain_code": {
-      "model": "qwen3-coder:30b-a3b",
-      "profile": "default"
-    },
-    "safe_tool_use": {
-      "model": "phi-4:14b",
-      "profile": "default"
-    },
-    "single_1060": {
-      "model": "ornith-1.5:9b",
-      "profile": "default"
-    },
-    "single_1060_code": {
-      "model": "qwen2.5-coder:7b",
-      "profile": "default"
-    },
-    "single_1060_compact": {
-      "model": "ministral-3:3b",
-      "profile": "default"
-    },
-    "split_quality": {
-      "model": "ministral-3:14b",
-      "profile": "default"
-    },
-    "split_speed": {
-      "model": "ministral-3:8b",
-      "profile": "default"
-    },
-    "text_extraction": {
-      "model": "gemma-4:e2b-q8",
-      "profile": "default"
-    }
-  },
-  "schema": "harness-model-library/1",
-  "source_sha256": "6a195b6bc7f6f0249ae8a4cc5dff91f000b4ff9eeb511c30b9c54c12a16ad077",
+  "schema": "harness-model-library/2",
+  "source_sha256": "e826db9265785029f133a875aa94aa42418d6784cffcdd6323d191ab37100c06",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [

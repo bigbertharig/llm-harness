@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 TOOLS = [
     ("get_rig_status", "Report rig reachability, controller heartbeat, GPU scan, availability, loaded profiles, claims, and safety guard."),
-    ("get_model_status", "List the dashboard's active and candidate models with roles."),
+    ("get_model_status", "List the dashboard's active and candidate models with profiles."),
     ("get_benchmark_status", "Summarize active and recent benchmark lanes and campaigns."),
 ]
 SCHEMA = {"type": "object", "properties": {}, "additionalProperties": False}
@@ -81,9 +81,8 @@ def project(name, data):
     if name == "get_model_status":
         rows = data.get("models") or []
         return {"generated_at": data.get("generated_at"), "total_models": len(rows),
-                "models": [{k: row.get(k) for k in ("model", "status", "placement", "tier", "roles")}
-                           for row in rows if row.get("status") in ("active", "candidate")][:50],
-                "roles": data.get("roles") or {}}
+                "models": [{k: row.get(k) for k in ("model", "status", "placement", "tier", "profiles")}
+                           for row in rows if row.get("status") in ("active", "candidate")][:50]}
     lanes = data.get("lanes") or []
     campaigns = data.get("campaigns") or []
     return {"generated_at": data.get("generated_at"), "active_lanes": [
