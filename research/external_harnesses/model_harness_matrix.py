@@ -15,8 +15,8 @@ import signal
 import subprocess
 import time
 
-ROOT = Path('/home/bryan/llm-harness')
-RIGCTL = Path('/home/bryan/llm-gateway/tools/rigctl.py')
+ROOT = Path(str(Path.home() / "llm-harness"))
+RIGCTL = Path('llm-gateway/tools/rigctl.py')
 CANDIDATES = ('pi', 'deepseek', 'nanobot', 'opencode', 'codex', 'hermes')
 MODELS = {
     '20b': ('gpt-oss-20b', 'gpt-oss:20b', 65536, None, 131072),

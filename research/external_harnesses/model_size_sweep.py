@@ -8,8 +8,8 @@ import subprocess
 import time
 from datetime import datetime, timezone
 
-HARNESS = Path('/home/bryan/llm-harness')
-GATEWAY = Path('/home/bryan/llm-gateway')
+HARNESS = Path(str(Path.home() / "llm-harness"))
+GATEWAY = Path(str(Path.home() / "llm-gateway"))
 RIGCTL = GATEWAY / 'tools/rigctl.py'
 ROOT = HARNESS / 'results/model_size_sweep_20261105'
 CASES = [

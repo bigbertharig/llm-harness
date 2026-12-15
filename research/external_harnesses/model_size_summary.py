@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from statistics import median
 
-ROOT = Path('/home/bryan/llm-harness/results')
+ROOT = Path(str(Path.home() / "llm-harness/results"))
 SWEEP = ROOT / 'model_size_sweep_20261105'
 LARGE_RUNS = [f'model_size_125b_trial_{index:02d}_20261105' for index in range(1, 4)]
 

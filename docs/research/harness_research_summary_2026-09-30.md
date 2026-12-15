@@ -144,7 +144,7 @@ Config sketch (untested):
     providers:
       rig:
         api: openai-completions
-        baseURL: http://10.0.0.2:8080/v1      # gateway
+        baseURL: http://192.0.2.2:8080/v1      # gateway
         models:
           - { id: ministral-3-14b, contextWindow: 32768, maxTokens: 4096 }
           - { id: qwen2.5-coder-7b, contextWindow: 16384, maxTokens: 2048 }

@@ -18,7 +18,7 @@ class ChildPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_request('public_research', 'search_web', {'query': 'password=private'}, None)
         with self.assertRaises(ValueError):
-            validate_request('public_research', 'search_web', {'query': '/home/bryan/private'}, None)
+            validate_request('public_research', 'search_web', {'query': '/home/riguser/private'}, None)
 
     def test_workspace_git_profile_is_read_only_and_separate(self):
         validate_request('workspace_git', 'get_workspace_git_log', {'limit': 3}, Path('/tmp/work'))

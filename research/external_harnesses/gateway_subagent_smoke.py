@@ -13,7 +13,7 @@ os.environ['HARNESS_TEST_CONTEXT'] = '65536'
 
 from candidate_controllers.pi import run_pi
 
-ROOT = Path('/home/bryan/llm-harness')
+ROOT = Path(str(Path.home() / "llm-harness"))
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--run-id', required=True)
 args = parser.parse_args()
