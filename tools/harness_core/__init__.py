@@ -15,6 +15,7 @@ from .profiles import TOOL_PROFILES, ToolProfile, get_tool_profile
 from .provenance import (EVIDENCE_SOURCES, EvidenceBlock, admit_evidence,
                          prepare_evidence, render_evidence)
 from .recorder import RunRecorder
+from .research import Page, ResearchPolicy, investigate, rebuild_evidence, review_evidence
 from .recovery import (RecoveryDecision, decide_child_recovery, decide_job_recovery,
                        decide_tool_recovery, record_reconciled_tool_commit)
 from .retry import (MAX_PROVIDER_RETRIES, MAX_RETRY_DELAY_SECONDS, ProviderFailure,
@@ -23,7 +24,8 @@ from .reducer import (ChildState, InvalidTransition, JobState, LinkedState, RunS
                       reduce_event, reduce_events)
 from .sessions import SessionInputAdapter
 
-__all__ = ["EVENT_SCHEMA_VERSION", "EVENT_TYPES", "RUN_SCHEMA_VERSION", "InvalidTransition",
+__all__ = ["Page", "ResearchPolicy", "investigate", "rebuild_evidence", "review_evidence",
+           "EVENT_SCHEMA_VERSION", "EVENT_TYPES", "RUN_SCHEMA_VERSION", "InvalidTransition",
            "DocumentDriverError", "EVIDENCE_SOURCES", "EventJournal", "EvidenceBlock", "JournalError", "LinkedState",
            "ChildState", "DelayedJobSupervisor", "InputQueueState", "JobState", "MAX_JOB_LOG_BYTES",
            "MAX_JOB_PROGRESS_EVENTS", "MAX_PROVIDER_RETRIES", "MAX_RETRY_DELAY_SECONDS",

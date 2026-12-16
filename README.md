@@ -15,6 +15,7 @@ hardware operations and do not edit that service's private state.
 - [Harness integration boundaries](docs/ENGINE_ADAPTERS.md): how our owned engine connects to
   providers, MCP tools, and Gateway, and how another harness can reuse selected interfaces.
 - [Harness framework](docs/HARNESS_FRAMEWORK.md): the active deterministic layers and implementation status.
+- [Read-only investigations](docs/READ_ONLY_INVESTIGATIONS.md) covers paged research, final answer validation and blind verification.
 - [Harness upgrade roadmap](docs/HARNESS_UPGRADE_ROADMAP.md): proposed tool, guardrail,
   artifact, durable-job, and Analyzer upgrades before the later Gateway work-graph project.
 - [Harness test playbook](docs/HARNESS_TEST_PLAYBOOK.md): how candidate harnesses are compared.
