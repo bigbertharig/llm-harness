@@ -153,3 +153,57 @@ def test_tampered_prompt_receipt_fails_before_review():
                         policy=ResearchPolicy("peer"), ask=reviewer, validate=validate,
                         output_instructions=OUTPUT)
     reviewer.assert_not_called()
+
+
+def test_context_policy_shares_round_and_preserves_cursors():
+    policy = ResearchPolicy.for_context("fixture", 65536, rounds=2)
+    calls = []
+    def execute(action, cursor, cap):
+        calls.append((action[0], cursor, cap))
+        tag = action[0] + str(cursor)
+        return Page(tag.ljust(cap, "."), [tag], cursor + 1)
+    batch = {"tools": [["a"], ["b"], ["c"]]}
+    result = investigate(QUESTION, policy=policy, ask=reply(batch, batch, {"ids":["a1"]}),
+                         execute=execute, validate=validate, tool_instructions=TOOLS,
+                         output_instructions=OUTPUT)
+    assert calls == [(op, i, 6400) for i in range(2) for op in "abc"]
+    assert result["evidence_chars"] == 38400
+    assert result["final"] == {"ids": ["a1"]}
+    assert len(rebuild_evidence(result, execute)) == 6
+
+
+def test_context_limit_rejects_whole_page_and_reserves_answer():
+    ask = reply(QUERY, QUERY, {"ids":["A1"]})
+    def execute(action, cursor, cap):
+        return Page("A1", ["A1"], 1) if not cursor else Page("A2" + "🍏"*5000, ["A2"])
+    result = drive(ask, context_tokens=16384, page_chars=6000, max_pages=1, execute=execute)
+    assert result["stop"] == "context_limit"
+    assert result["seen"] == ["A1"]
+    assert result["final"] == {"ids":["A1"]}
+    assert rebuild_evidence(result, execute) == ["A1"]
+    assert "A2" not in ask.call_args.args[0]
+    assert result["events"][1]["tools"][0]["status"] == "context_limit"
+
+
+def test_context_checks_before_dispatch_and_deferred_review():
+    ask = Mock()
+    with pytest.raises(ValueError, match="context"):
+        drive(ask, context_tokens=2048)
+    original = drive(reply(QUERY, {"done": True}, ANSWER))
+    assert "context_tokens" not in original["policy"]
+    with pytest.raises(ValueError, match="context"):
+        review_evidence(QUESTION, receipt=original, execute=catalog,
+                        policy=ResearchPolicy("tiny", context_tokens=2048), ask=ask,
+                        validate=validate, output_instructions=OUTPUT)
+    ask.assert_not_called()
+    assert ResearchPolicy.for_context("small", 16384).round_chars < 19200
+    with pytest.raises(ValueError):
+        ResearchPolicy.for_context("unknown", True)
+
+
+def test_tiny_round_remainder_does_not_consume_next_page():
+    execute = Mock(side_effect=[Page("A1".ljust(19160), ["A1"], 1), Page("A2", ["A2"])])
+    result = drive(reply(QUERY, QUERY, ANSWER), execute=execute, rounds=2,
+                   evidence_chars=49152, page_chars=19200, round_chars=19200)
+    assert [call.args[1:] for call in execute.call_args_list] == [(0, 19200), (1, 19200)]
+    assert result["final"] == ANSWER

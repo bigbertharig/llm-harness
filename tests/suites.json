@@ -25,6 +25,7 @@
     "purpose": "Bounded workspace, Git, rig information, host control, audit, and Gateway reset tools",
     "tests": [
       "tests/test_workspace_read_mcp.py",
+      "tests/test_verified_quotes.py",
       "tests/test_desktop_tools.py",
       "tests/test_workspace_git_mcp.py",
       "tests/test_rig_info_mcp.py",

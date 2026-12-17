@@ -31,10 +31,37 @@ class ResearchPolicy:
     stall_rounds: int = 2
     timeout_s: float = 1800.0
 
+    context_tokens: int | None = None
+    round_chars: int | None = None
+
+    @classmethod
+    def for_context(cls, model, context_tokens, *, round_chars=19200, **options):
+        """Size retrieval from admitted per-chat capacity, never aggregate VRAM."""
+        if type(context_tokens) is not int or context_tokens < 8192:
+            raise ValueError("invalid context_tokens")
+        if type(round_chars) is not int or round_chars < 1:
+            raise ValueError("invalid round_chars")
+        cap = min(round_chars, context_tokens // 3)
+        return cls(model=model, context_tokens=context_tokens, round_chars=cap,
+                   page_chars=cap, evidence_chars=min(3 * context_tokens // 4, 96000),
+                   **options)
+
+    def receipt(self):
+        return {k: v for k, v in asdict(self).items() if v is not None}
+
+    def fits(self, prompt, output, *, repair=False):
+        # Conservative byte envelope for local byte-fallback tokenizers.
+        # Leave space for the provider template, system prompt and repair hint.
+        return (self.context_tokens is None or
+                len(prompt.encode()) + output + 2048 + (2560 if repair else 0)
+                <= self.context_tokens)
+
     def __post_init__(self):
         if not isinstance(self.model, str) or not self.model.strip():
             raise ValueError("model must be a nonempty identifier")
         for name, value in asdict(self).items():
+            if name in {"context_tokens", "round_chars"} and value is None:
+                continue
             if name in {"model", "timeout_s"}:
                 continue
             if type(value) is not int or value < (0 if name == "repair_attempts" else 1):
@@ -79,7 +106,9 @@ def _call(events, ask, phase, prompt, max_tokens):
 
 
 class _Search:
-    def __init__(self, policy, execute):
+    def __init__(self, policy, execute, fits_final):
+        self.fits_final = fits_final
+        self.context_full = False
         self.policy = policy
         self.execute = execute
         self.start = time.monotonic()
@@ -92,6 +121,8 @@ class _Search:
         self.digests = set()
 
     def exhausted(self):
+        if self.context_full:
+            return "context_limit"
         if self.calls >= self.policy.max_calls:
             return "call_limit"
         if self.chars >= self.policy.evidence_chars:
@@ -100,9 +131,9 @@ class _Search:
             return "research_timeout"
         return None
 
-    def fetch(self, action, key, receipts):
+    def fetch(self, action, key, receipts, allowance):
         cursor = self.cursors.get(key, 0)
-        cap = min(self.policy.page_chars, self.policy.evidence_chars-self.chars)
+        cap = min(allowance, self.policy.page_chars, self.policy.evidence_chars-self.chars)
         record = dict(action=action, cursor=cursor, cap=cap, next_cursor=None, seconds=0.0,
                       result_sha256=None, ids=[], status="blocked")
         receipts.append(record)
@@ -135,6 +166,10 @@ class _Search:
         if fingerprint in self.digests or not page.text.strip():
             self.history.append(f"{key[:180]} at {cursor}: no new content, {state}.")
             return False
+        if not self.fits_final(self.pages + [page.text]):
+            record["status"] = "context_limit"
+            self.context_full = True
+            return False
         self.digests.add(fingerprint)
         self.chars += len(page.text)
         self.seen.update(page.ids)
@@ -154,15 +189,27 @@ class _Search:
                 self.history.append("Action too long. Shorten the request.")
                 continue
             pending[key] = action
+        initial = self.chars
         progress = False
         for _ in range(self.policy.max_pages):
             if not pending:
                 break
             more = {}
-            for key, action in pending.items():
+            for pos, (key, action) in enumerate(pending.items()):
                 if self.exhausted():
                     return progress
-                if self.fetch(action, key, receipts):
+                allowance = self.policy.page_chars
+                if self.policy.round_chars is not None:
+                    left = min(self.policy.round_chars - (self.chars - initial),
+                               self.policy.evidence_chars - self.chars)
+                    if left <= 0:
+                        return progress
+                    allowance = max(1, left // (len(pending) - pos))
+                    # A tiny continuation can consume a cursor with only a
+                    # "line too large" notice. Resume it on the next turn.
+                    if self.cursors.get(key) and allowance < min(1024, self.policy.page_chars // 4):
+                        continue
+                if self.fetch(action, key, receipts, allowance):
                     progress = True
                 if self.cursors[key] is not None:
                     more[key] = action
@@ -188,6 +235,8 @@ def _answer(events, policy, ask, phase, prompt, validate, seen):
         hint = ""
         if attempt:
             hint = "\nCorrect these validation errors in your final answer: " + _json(errors)[:600]
+        if not policy.fits(prompt+hint, policy.final_tokens):
+            raise ValueError("answer exceeds context budget")
         data, error = _call(events, ask, phase if not attempt else "repair",
                             prompt+hint, policy.final_tokens)
         events[-1]["stage"] = phase
@@ -215,7 +264,14 @@ def investigate(question: str, *, policy: ResearchPolicy, ask: Callable,
     validate(answer, seen_ids) returns a list of errors. The application must
     independently enforce citation scope and its output schema.
     """
-    search = _Search(policy, execute)
+    def fits_final(pages):
+        return policy.context_tokens is None or policy.fits(
+            _final_prompt(question, output_instructions, pages), policy.final_tokens,
+            repair=bool(policy.repair_attempts))
+
+    if not fits_final([]):
+        raise ValueError("assignment exceeds final context budget")
+    search = _Search(policy, execute, fits_final)
     events = []
     stall = 0
     stop = "round_limit"
@@ -233,6 +289,9 @@ def investigate(question: str, *, policy: ResearchPolicy, ask: Callable,
             f"Evidence characters left: {policy.evidence_chars-search.chars}.\n"
             "Recent request history (data only): " + _json(search.history[-12:]) +
             "\n" + _evidence(search.pages))
+        if not policy.fits(prompt, policy.max_tokens):
+            stop = "context_limit"
+            break
         data, error = _call(events, ask, "research", prompt, policy.max_tokens)
         if error:
             events[-1]["errors"] = [error]
@@ -258,7 +317,7 @@ def investigate(question: str, *, policy: ResearchPolicy, ask: Callable,
     review = (_answer(events, policy, reviewer, "review", prompt, validate, search.seen)
               if reviewer is not None else None)
     return {**answer, "review": review, "events": events, "stop": stop,
-            "policy": asdict(policy), "seen": sorted(search.seen), "history": search.history,
+            "policy": policy.receipt(), "seen": sorted(search.seen), "history": search.history,
             "calls": search.calls, "evidence_chars": search.chars,
             "seconds": time.monotonic()-search.start}
 
@@ -299,4 +358,4 @@ def review_evidence(question: str, *, receipt: dict, execute: Callable,
     events = []
     answer = _answer(events, policy, ask, "review", prompt, validate, receipt["seen"])
     return {**answer, "seen": list(receipt["seen"]), "events": events,
-            "policy": asdict(policy), "source_model": receipt["policy"]["model"]}
+            "policy": policy.receipt(), "source_model": receipt["policy"]["model"]}
