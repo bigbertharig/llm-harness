@@ -232,6 +232,7 @@ def call(root: Path, name: str, args: dict) -> dict:
             return {'path': relative, 'snapshot_sha256': snapshot,
                     'total_bytes': len(raw), 'total_characters': len(content),
                     'cursor_start': cursor, 'cursor_end': end,
+                    'first_line': 1 + content.count('\n', 0, cursor),
                     'content': content[cursor:end],
                     'next_cursor': None if complete else end, 'complete': complete}
     if name == 'search_workspace_text':
