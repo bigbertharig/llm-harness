@@ -183,6 +183,20 @@ def _validate_ephemeral_admission(child: dict) -> None:
         raise ValueError('ephemeral child admission receipt is inconsistent')
 
 
+def _check_child_context(child, minimum, requested):
+    """Check actual served capacity before any inference, inside the release guard."""
+    served = child.get('context_length')
+    if type(served) is not int or served < max(minimum, requested or 0):
+        raise ValueError('child context is smaller than the requested capacity')
+    if not child.get('ephemeral'):
+        return
+    admission, reservation = child['admission'], child['reservation']
+    if (admission.get('served_context_tokens', served) != served
+            or reservation.get('context_capacity', served) != served
+            or reservation.get('placement', {}).get('gpus', child['gpu_ids']) != child['gpu_ids']):
+        raise ValueError('child context or GPU placement differs from the reservation')
+
+
 def _release_ephemeral(gateway: str, parent_id: str, child: dict) -> dict:
     reservation = child.get('reservation') or {}
     return release_child(gateway, parent_id, child['route'],
@@ -239,11 +253,20 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
                            gateway, os.environ.get('LLM_GATEWAY_API_KEY'))['data']))
         (out / 'summary.json').write_text(json.dumps(receipt, indent=2) + '\n')
         return receipt
+    # Match Gateway's text estimate. Never silently undersize an explicit request.
+    required = (len(prompt.encode('utf-8')) + 2) // 3 + max_tokens + 512
+    min_context = max(min_context, required)
+    if min_context > 262144 or context_tokens is not None and context_tokens < min_context:
+        raise ValueError('prompt and generation reserve exceed the requested child context')
+    if (context_tokens is None and min_context >= 16384 and
+            (worker_strategy == 'shared_model' or worker_strategy == 'auto' and not candidate_id)):
+        context_tokens = min_context
     child = resolve_child(gateway, parent_id, agent_type, candidate_id, min_context,
                           context_tokens, worker_strategy)
     released = False
     try:
         _validate_ephemeral_admission(child)
+        _check_child_context(child, min_context, context_tokens)
         selected = fetch_ready_roster(gateway, os.environ.get('LLM_GATEWAY_API_KEY'))
         by_id = {row['id']: row for row in selected['data']}
         parent = by_id.get(parent_id)
@@ -336,6 +359,7 @@ def main() -> int:
     parser.add_argument('--tool-profile', choices=['none', 'public_research', 'workspace_read', 'workspace_git'], default='none')
     parser.add_argument('--workspace-root', type=Path)
     parser.add_argument('--min-context', type=int, default=4096)
+    parser.add_argument('--context-tokens', type=int, help='Requested capacity on a shared worker')
     parser.add_argument('--worker-strategy', choices=['auto', 'shared_model', 'separate_model'], default='auto')
     parser.add_argument('prompt')
     args = parser.parse_args()
@@ -343,9 +367,9 @@ def main() -> int:
                        prompt=args.prompt, out=args.out, gateway=args.gateway,
                        max_tokens=args.max_tokens, timeout_s=args.timeout,
                        max_tool_calls=args.max_tool_calls,
-                                  candidate_id=args.candidate_id, tool_profile=args.tool_profile,
+                       candidate_id=args.candidate_id, tool_profile=args.tool_profile,
                        workspace_root=args.workspace_root, min_context=args.min_context,
-                       worker_strategy=args.worker_strategy)
+                       context_tokens=args.context_tokens, worker_strategy=args.worker_strategy)
     print(json.dumps(result))
     return 0 if result['exit_code'] == 0 and result['roster_stable'] and result['answer'] \
         and not result.get('error') else 1

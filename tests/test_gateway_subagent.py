@@ -352,6 +352,37 @@ class GatewaySubagentRequest(unittest.TestCase):
         self.assertEqual(len(run.call_args.kwargs['tool_server']['definitions']), 3)
         self.assertEqual(run.call_args.kwargs['journal_root'], Path(temp) / 'child' / 'journal')
 
+    def test_underfilled_shared_child_released_before_inference(self):
+        child = {'route': 'gpu-rig/shared-child-small', 'gpu_ids': [2], 'model': 'model',
+                 'context_length': 16384, 'ephemeral': True, 'service_instance_id': 'load-1',
+                 'reservation': {'reservation_id': 'reserve-1', 'service_instance_id': 'load-1'},
+                 'admission': {'mode': 'shared_model', 'service_instance_id': 'load-1',
+                               'reservation_id': 'reserve-1'}}
+        with (tempfile.TemporaryDirectory() as temp,
+              patch('gateway_subagent.fetch_ready_roster', return_value={'data': []}),
+              patch('gateway_subagent.resolve_child', return_value=child) as resolve,
+              patch('gateway_subagent.release_child') as release,
+              patch('gateway_subagent.run_project_agent') as run):
+            with self.assertRaisesRegex(ValueError, 'smaller'):
+                run_child(parent_id='cloud/codex', agent_type='coding', prompt='check',
+                          out=Path(temp) / 'child', gateway='http://127.0.0.1:8080',
+                          min_context=65536, worker_strategy='shared_model')
+            self.assertEqual(resolve.call_args.args[4:6], (65536, 65536))
+            run.assert_not_called()
+            release.assert_called_once_with('http://127.0.0.1:8080', 'cloud/codex', child['route'],
+                                            service_instance_id='load-1', reservation_id='reserve-1')
+
+    def test_shared_child_rejects_inconsistent_reservation(self):
+        child = {'ephemeral': True, 'gpu_ids': [2], 'context_length': 32768,
+                 'admission': {'served_context_tokens': 32768},
+                 'reservation': {'context_capacity': 32768, 'placement': {'gpus': [3]}}}
+        with self.assertRaisesRegex(ValueError, 'placement'):
+            gateway_subagent._check_child_context(child, 4096, 16384)
+        child['reservation']['placement']['gpus'] = [2]
+        child['reservation']['context_capacity'] = 16384
+        with self.assertRaisesRegex(ValueError, 'reservation'):
+            gateway_subagent._check_child_context(child, 4096, 16384)
+
     def test_ephemeral_child_is_released_when_post_attach_roster_fails(self):
         parent = {'id': 'gpu-rig/shared-35b-main', 'model': 'qwen3.6:35b-a3b-xl',
                   'state': 'ready', 'context_length': 262144, 'gpu_ids': [0]}
