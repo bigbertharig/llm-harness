@@ -51,3 +51,21 @@ class ModelPlanningImportTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_historical_speed_has_no_admission_authority(tmp_path):
+    path = ModelPlanningImportTest().make_source(tmp_path)
+    doc = json.loads(path.read_text())
+    doc.pop("source_sha256")
+    row = dict(workload="window-64k-fixed", profile="default", context=65536,
+               slots=1, devices=["RTX 3090 Ti"], layer_split=[40], ubatch=128, samples=2,
+               decode_tps=80, prefill_tps=2000, end_to_end_tps=30,
+               evidence_sha256="a"*64, ready=True, gpu_ids=[0])
+    doc["summary"] = dict(models=[dict(model="fixture-model", runtime_metrics=[row])])
+    doc["source_sha256"] = hashlib.sha256(json.dumps(
+        doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    path.write_text(json.dumps(doc))
+    model = importer.projection(path)["models"]["fixture-model"]
+    speed = model["runtime_metrics"][0]
+    assert speed["decode_tps"] == 80 and "gpu_ids" not in speed and "ready" not in speed
+    assert model["profiles"]["default"]["context_limit"] == 8192

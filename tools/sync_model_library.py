@@ -39,6 +39,16 @@ def projection(source: Path) -> dict:
                        "profiles": {name: {"context_limit": profile.get("runtime", {}).get("ctx_size"),
                                            "good_for": profile.get("good_for", [])}
                                     for name, profile in resolved.items()}}
+    # Descriptive performance only. Never use these historical devices as
+    # live bindings, eligibility or a substitute for manager admission.
+    for summary in doc.get("summary", {}).get("models", []):
+        for row in summary.get("runtime_metrics", []):
+            item = models[summary["model"]]
+            if row["profile"] not in item["profiles"]:
+                raise ValueError("unknown measurement profile")
+            item.setdefault("runtime_metrics", []).append({key: row[key] for key in (
+                "workload", "profile", "context", "slots", "devices", "layer_split", "ubatch",
+                "samples", "decode_tps", "prefill_tps", "end_to_end_tps", "evidence_sha256")})
     return {"schema": "harness-model-library/2", "source_sha256": doc["source_sha256"],
             "models": models,
             "load_recipes": doc["load_recipes"]["recipes"],

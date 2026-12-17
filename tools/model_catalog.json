@@ -144,6 +144,46 @@
           ]
         }
       },
+      "runtime_metrics": [
+        {
+          "context": 65536,
+          "decode_tps": 66.468,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti"
+          ],
+          "end_to_end_tps": 30.052,
+          "evidence_sha256": "20ab5d58ef77eb555caddd28417ebf908c6a57b19fd97a850dfac572d6d62dec",
+          "layer_split": [
+            48
+          ],
+          "prefill_tps": 1701.504,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 64,
+          "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 28.534,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1070"
+          ],
+          "end_to_end_tps": 9.813,
+          "evidence_sha256": "9356042153dd50ed52fa517046afab9869266436fd852ebf874297b851317832",
+          "layer_split": [
+            41,
+            7
+          ],
+          "prefill_tps": 463.77,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 64,
+          "workload": "window-64k-fixed"
+        }
+      ],
       "status": "active"
     },
     "gemma-4:26b-a4b": {
@@ -155,6 +195,26 @@
           "good_for": []
         }
       },
+      "runtime_metrics": [
+        {
+          "context": 65536,
+          "decode_tps": 96.015,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti"
+          ],
+          "end_to_end_tps": 42.24,
+          "evidence_sha256": "403181922f7074a5bf312e382fa92d1944d78decbd3f844a40ed4752cef9a1b5",
+          "layer_split": [
+            30
+          ],
+          "prefill_tps": 2340.244,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        }
+      ],
       "status": "active"
     },
     "gemma-4:31b": {
@@ -228,6 +288,26 @@
           "good_for": []
         }
       },
+      "runtime_metrics": [
+        {
+          "context": 65536,
+          "decode_tps": 72.077,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti"
+          ],
+          "end_to_end_tps": 19.805,
+          "evidence_sha256": "c29f7f54d90e1681d442f40fed067c7167ca9f0106c06056dee6ce6f578940b3",
+          "layer_split": [
+            48
+          ],
+          "prefill_tps": 846.871,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        }
+      ],
       "status": "active"
     },
     "k2-horizon:36b-a4b": {
@@ -635,6 +715,26 @@
           "good_for": []
         }
       },
+      "runtime_metrics": [
+        {
+          "context": 65536,
+          "decode_tps": 102.819,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti"
+          ],
+          "end_to_end_tps": 46.105,
+          "evidence_sha256": "b49fdd52a4cabe290c12594755983a31d483e89e58333a0c6829960079a8e267",
+          "layer_split": [
+            41
+          ],
+          "prefill_tps": 2594.494,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        }
+      ],
       "status": "active"
     },
     "qwen3.8-flash-next:q2_0": {
@@ -661,6 +761,26 @@
           "good_for": []
         }
       },
+      "runtime_metrics": [
+        {
+          "context": 65536,
+          "decode_tps": 31.863,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti"
+          ],
+          "end_to_end_tps": 16.728,
+          "evidence_sha256": "531ca5ef9450a6cea7c211e33e70d729587155bf2b7276936f3c6c97dfb9ceae",
+          "layer_split": [
+            65
+          ],
+          "prefill_tps": 1092.222,
+          "profile": "interactive",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        }
+      ],
       "status": "active"
     },
     "qwen3:1.7b": {
@@ -709,6 +829,46 @@
           "good_for": []
         }
       },
+      "runtime_metrics": [
+        {
+          "context": 65536,
+          "decode_tps": 85.761,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti"
+          ],
+          "end_to_end_tps": 40.914,
+          "evidence_sha256": "35c8925b7e25f0890b85924d5f901e0754a00f4b000f8b7057d5209b2c008148",
+          "layer_split": [
+            40
+          ],
+          "prefill_tps": 2427.821,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 39.253,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1070"
+          ],
+          "end_to_end_tps": 17.294,
+          "evidence_sha256": "47d0d31251f3f808cc15f7e4bcc21355439af23162b20ef69dabf57804fc4c6c",
+          "layer_split": [
+            32,
+            8
+          ],
+          "prefill_tps": 958.754,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        }
+      ],
       "status": "active"
     },
     "ripple:65b-preview": {
@@ -735,7 +895,7 @@
     }
   },
   "schema": "harness-model-library/2",
-  "source_sha256": "e826db9265785029f133a875aa94aa42418d6784cffcdd6323d191ab37100c06",
+  "source_sha256": "7446637fac4e61fa0441e12977f90158947c9e075c6cc599d914b7ad36fcab5e",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [
