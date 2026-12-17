@@ -65,6 +65,10 @@ equivalence validator before they are substitutable. See
 | `github` | `github_public` | Public, read-only repository metadata, directory paths, source text, commit history, and revision comparison at pinned commits. Chat only. Local Git inspection remains in `workspace_git` for Coding; it does not access GitHub. |
 | `codex`, `claude` | None in the shared registry | Provider adapters own authentication, inference/session handling, and provider-only capabilities. Their built-in tools are not assumed to work for local models. |
 
+## Combining operations
+
+Start with the question the user wants answered. Combine deterministic steps that share one target, permission boundary and verification method. Keep independent actions separate when they have different side effects, require extra grants or can fail independently. Return intermediate observations alongside derived conclusions. Benchmark accuracy, calls, wall time and partial failures against the original sequence. The [desktop library](../tools/desktop/README.md) applies this to browser layouts, CAD, GIS and print files.
+
 ## Host control grant
 
 The `local_control` and `private_control` MCP servers execute commands as the Pi service user, including its available sudo and SSH access. A conversation grant exposes the relevant command tool without a separate confirmation for each command. `local_control` has named Pi, rig, and worker targets; `private_control` reaches trusted hosts in the configured private subnet. The host tool now loads named targets, a private CIDR, and the SSH user from `HOST_CONTROL_CONFIG_PATH` or `~/.config/llm-harness/host-control.json`; see `tools/host_control_config.example.json`. A missing or invalid config fails closed. The conversation grant is the intended permission boundary for the trusted local network; commands do not request another approval. Keep remote browser and mobile grants separate, and treat tool output as untrusted data.

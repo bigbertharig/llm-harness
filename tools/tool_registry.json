@@ -122,6 +122,51 @@
         }
       }
     },
+    "desktop_checks": {
+      "owner": "llm-harness",
+      "status": "candidate",
+      "implementation": "tools/desktop/desktop_tools.py",
+      "purpose": "Host-selected program launch, single-window capture and paired browser viewport checks",
+      "tools": [
+        {
+          "name": "launch_approved_app"
+        },
+        {
+          "name": "capture_bound_window"
+        },
+        {
+          "name": "compare_browser_views"
+        }
+      ],
+      "category": "local_info",
+      "origin": "internal",
+      "family": "internal",
+      "source_bundle": "internal"
+    },
+    "application_checks": {
+      "owner": "llm-harness",
+      "status": "candidate",
+      "implementation": "tools/desktop/desktop_tools.py",
+      "purpose": "Combined inspection of active SOLIDWORKS, GeoLibre, QGIS and 3MF data",
+      "tools": [
+        {
+          "name": "inspect_solidworks"
+        },
+        {
+          "name": "inspect_geolibre_menu"
+        },
+        {
+          "name": "check_vector_layer"
+        },
+        {
+          "name": "inspect_3mf"
+        }
+      ],
+      "category": "local_info",
+      "origin": "internal",
+      "family": "internal",
+      "source_bundle": "internal"
+    },
     "research_tools": {
       "owner": "research-tools",
       "status": "candidate",

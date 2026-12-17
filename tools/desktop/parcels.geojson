@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{},"geometry":{"type":"Polygon","coordinates":[[[-105,40],[-104.98,40],[-104.98,40.02],[-105,40.02],[-105,40]]]}},
+{"type":"Feature","properties":{},"geometry":{"type":"Polygon","coordinates":[[[-104.8,40.2],[-104.78,40.2],[-104.78,40.22],[-104.8,40.22],[-104.8,40.2]]]}}
+]}

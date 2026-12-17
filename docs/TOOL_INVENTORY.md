@@ -1,27 +1,29 @@
 # Harness tool inventory
 
-Updated 2026-12-07. [Tool families](TOOL_FAMILIES.md) defines the current organization and promotion path. Ownership, origin, family, and availability are separate fields in `tools/tool_registry.json`. `tools/tool_fixtures.json` records the diagnostics test server, and `tools/dashboard_tool_catalog.json` is the generated projection. Gateway then applies separate Chat and Coding allowlists. The detailed notes below include historical test evidence; the registry controls current availability.
+Updated 2026-12-17. [Tool families](TOOL_FAMILIES.md) defines the current organization and promotion path. Ownership, origin, family, and availability are separate fields in `tools/tool_registry.json`. `tools/tool_fixtures.json` records the diagnostics test server, and `tools/dashboard_tool_catalog.json` is the generated projection. Gateway then applies separate Chat and Coding allowlists. The detailed notes below include historical test evidence; the registry controls current availability.
 
 Change-scoped tests are named in `tests/suites.json` and run with `python tools/run_test_suite.py <suite>`. Use `--list` to inspect them. The `google_workspace` suite deliberately selects only the MCP schema, delegated-child loop/policy, and catalog contracts changed by that integration. Repository-wide `.venv/bin/python -m pytest -q` is also safe: `pytest.ini` excludes ignored receipts and archived candidate results and includes the current `rig_search` contracts.
 
-| Ownership | Surfaces | Tool entries | Currently in dashboard chat |
+| Ownership | Surfaces | Tool entries | In dashboard catalog before mode filtering |
 | --- | ---: | ---: | ---: |
-| Internal rig tools | 10 | 36 | 27 |
+| Internal tools | 12 | 40 | 24 |
 | External integrations | 6 | 40 | 7 public GitHub tools; 14 Google tools when OAuth is configured |
 | Diagnostics fixture | 1 | 6 | 0 |
 
-All 82 registry and fixture names are distinct. Prototype and candidate tools are available to tests but are not dashboard grants. Dashboard export contains 48 enabled names across ten surfaces; Gateway narrows these by mode. Google tools require Gateway OAuth configuration; expanding the dedicated account from read-only to write access requires a fresh grant.
+All 86 registry and fixture names are distinct. Prototype and candidate tools are available to tests but are not dashboard grants. Dashboard export contains 45 enabled names across ten surfaces; Gateway narrows these by mode. Google tools require Gateway OAuth configuration; expanding the dedicated account from read-only to write access requires a fresh grant.
 
 ## Internal tools
 
 | Surface | Status | Tools |
 | --- | --- | --- |
 | `rig_search` | Dashboard + prototypes | `search_web`, `fetch_page`, `fetch_pdf_text`; prototype `search_fixture_web`, `fetch_fixture_page` |
+| `desktop_checks` | [Local candidate](../tools/desktop/README.md) | Launch one selected app, capture one bound window, compare desktop and phone with screenshots and request failures |
+| `application_checks` | [Local candidate](../tools/desktop/README.md) | Inspect SOLIDWORKS assemblies, inspect GeoLibre menus, check GeoLibre geometry against QGIS and audit 3MF build references |
 | `research_tools` | Candidate | `plan_url_discovery`, `prepare_research_windows`, `normalize_research_results`, `deduplicate_research_results`, `prepare_research_fetches`; Pi-authoritative package, not yet a dashboard grant |
 | `local_agents` | Dashboard + prototype | `list_local_agents`, `delegate_task`; prototype `delegate_fixture_task` |
-| `rig_info` | Dashboard | `get_rig_status`, `get_model_status`, `get_benchmark_status`, `get_orchestration_status`, `get_orchestration_diagnostics`, `get_orchestration_activity` |
+| `rig_info` | Dashboard | `get_rig_status`, `get_model_status`, `get_benchmark_status` |
 | `workspace_read` | Dashboard Coding and delegated coding children | `list_workspace_files`, `find_workspace_files`, `read_workspace_file`, `read_workspace_document_chunk`, `search_workspace_text` |
-| `workspace_git` | Dashboard Coding | Status, log, working-tree diff, commit inspection, revision comparison, historical file read, file history |
+| `workspace_git` | Dashboard Coding and delegated coding children | Status, log, working-tree diff, commit inspection, revision comparison, historical file read, file history |
 | `google_workspace` | Dashboard Chat and delegated Chat children, auth gated | Gmail search/read/send; Drive search/read/create-folder/upload-text; Docs create/append; Sheets create/read/update/append |
 | `github_public` | Dashboard Chat | Public repository inspect/list/find/read plus pinned commit inspection, comparison, and file history |
 | `local_rag_fixture` | Prototype | `search_passages` |
@@ -100,7 +102,7 @@ The current hosted server is `https://app.daedalmap.com/mcp?registry=site`, with
 
 ## Counts and handoff
 
-The unified registry currently has **16 surfaces and 76 named entries**. The diagnostics fixture adds **1 surface and 6 tools**. The dashboard projection enables **48 tools across 10 surfaces**, subject to Gateway mode and credential gates. Earlier counts are superseded by the registry.
+The unified registry currently has **18 surfaces and 80 named entries**. The diagnostics fixture adds **1 surface and 6 tools**. The dashboard projection enables **45 tools across 10 surfaces**, subject to Gateway mode and credential gates. Earlier counts are superseded by the registry.
 
 Harness exports the currently enabled projection with `python3 tools/export_dashboard_tool_catalog.py sync`. Gateway and benchmarking each use their own `sync_harness_tools.py --source ... what-new|sync|check` importer and keep a hash-pinned local snapshot. Gateway runtime reads its snapshot and the MCP server's live `tools/list` argument schema. Benchmarking uses the snapshot as a test input and records canonical model ID, served route, catalog hash, tool name, argument validity, result, and answer quality. Orchestration receives model load instructions and needs no tool catalog.
 
