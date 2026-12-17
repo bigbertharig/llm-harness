@@ -213,6 +213,50 @@
           "slots": 1,
           "ubatch": 128,
           "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 25.367,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1060 6GB",
+            "NVIDIA GeForce GTX 1060 6GB",
+            "NVIDIA GeForce GTX 1060 6GB"
+          ],
+          "end_to_end_tps": 10.322,
+          "evidence_sha256": "9aa0e2f706f1cb9c4865f661867bc7732a9665245d648a0459ff0f4a098bf4d1",
+          "layer_split": [
+            20,
+            4,
+            4,
+            2
+          ],
+          "prefill_tps": 539.703,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 37.486,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1060 6GB"
+          ],
+          "end_to_end_tps": 13.603,
+          "evidence_sha256": "54e242b8ed8ff09bd74c72d549dfdaf09f283da0e0846d6a526a0050fd931949",
+          "layer_split": [
+            26,
+            4
+          ],
+          "prefill_tps": 662.081,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
         }
       ],
       "status": "active"
@@ -234,6 +278,70 @@
           "good_for": []
         }
       },
+      "runtime_metrics": [
+        {
+          "context": 65536,
+          "decode_tps": 24.955,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti"
+          ],
+          "end_to_end_tps": 12.612,
+          "evidence_sha256": "4d2b9cb8ea0f147640ae0576382efa6b299a01cae7150910d88a10ab74b8783b",
+          "layer_split": [
+            60
+          ],
+          "prefill_tps": 790.783,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 6.138,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1060 6GB",
+            "NVIDIA GeForce GTX 1060 6GB",
+            "NVIDIA GeForce GTX 1060 6GB"
+          ],
+          "end_to_end_tps": 2.693,
+          "evidence_sha256": "2c3dc4c3a70085dfb8b4231a12c15dddd660725f5056e2df6ba3db417b18897c",
+          "layer_split": [
+            41,
+            7,
+            8,
+            4
+          ],
+          "prefill_tps": 148.782,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 12.689,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1060 6GB"
+          ],
+          "end_to_end_tps": 5.373,
+          "evidence_sha256": "c99433ffdc422b0c49cda71aa5751dbbcde0597dc246077387d19b2efe714bc9",
+          "layer_split": [
+            54,
+            6
+          ],
+          "prefill_tps": 288.911,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        }
+      ],
       "status": "active"
     },
     "gemma-4:e2b-q8": {
@@ -733,6 +841,50 @@
           "slots": 1,
           "ubatch": 128,
           "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 42.01,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1060 6GB"
+          ],
+          "end_to_end_tps": 17.607,
+          "evidence_sha256": "440d06a6e5fed9d8ec481da6ed841cf928f3cd17d82d76222f3d2830e8cfb5f2",
+          "layer_split": [
+            34,
+            7
+          ],
+          "prefill_tps": 939.959,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 28.769,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1060 6GB",
+            "NVIDIA GeForce GTX 1060 6GB",
+            "NVIDIA GeForce GTX 1060 6GB"
+          ],
+          "end_to_end_tps": 13.21,
+          "evidence_sha256": "de6bd8aec6cd90575703c79dc1795a6c363c4cf9a818c35ea65b385916eacaa4",
+          "layer_split": [
+            26,
+            5,
+            5,
+            5
+          ],
+          "prefill_tps": 757.453,
+          "profile": "default",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
         }
       ],
       "status": "active"
@@ -774,6 +926,50 @@
             65
           ],
           "prefill_tps": 1092.222,
+          "profile": "interactive",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 16.255,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1060 6GB"
+          ],
+          "end_to_end_tps": 7.975,
+          "evidence_sha256": "b1f7bdb51a3044ec4538a49fd5209c64951403997a40b8ef08502507fd00deb1",
+          "layer_split": [
+            57,
+            8
+          ],
+          "prefill_tps": 485.445,
+          "profile": "interactive",
+          "samples": 2,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        },
+        {
+          "context": 65536,
+          "decode_tps": 9.837,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti",
+            "NVIDIA GeForce GTX 1060 6GB",
+            "NVIDIA GeForce GTX 1060 6GB",
+            "NVIDIA GeForce GTX 1060 6GB"
+          ],
+          "end_to_end_tps": 5.12,
+          "evidence_sha256": "7abcc412b7932135c9abe39a126041a71a2966cc43e1314a6a0f2e63df07ff24",
+          "layer_split": [
+            44,
+            9,
+            7,
+            5
+          ],
+          "prefill_tps": 331.016,
           "profile": "interactive",
           "samples": 2,
           "slots": 1,
@@ -895,7 +1091,7 @@
     }
   },
   "schema": "harness-model-library/2",
-  "source_sha256": "7446637fac4e61fa0441e12977f90158947c9e075c6cc599d914b7ad36fcab5e",
+  "source_sha256": "7ac021d0f219a61ccf968a4dfb951e4cf103eb48b6e0d4c3fefd3796714e7345",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [
