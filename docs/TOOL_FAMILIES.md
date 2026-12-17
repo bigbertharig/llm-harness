@@ -6,7 +6,11 @@ A local lead and a delegated worker should learn one operation name, argument sc
 
 **First priority — local execution.** Start with the Harness registry and reviewed MCP schemas. Gateway imports the generated catalog. The local project agent advertises the same short operation names for native functions and fallback requests. Each delegated bridge checks its profile and registry before admission, then checks the published input digest at discovery and again before dispatch. Existing qualified MCP names are accepted only for the bound server. The server identity stays in receipts.
 
-**Second priority — cloud adapters.** Reuse the local operation wherever the client supports it. Keep provider namespaces and envelope translation in the adapter. When a built-in overlaps a local operation, prefer one visible implementation per turn if the client allows it. If the provider controls selection, record the observed provider and do not assume equivalent roots, permissions, results or costs. Reconcile an uncertain write with its owner before retrying through another adapter. A cloud-only feature can remain available while its local counterpart is developed.
+**Cloud clients choose independently.** Keep permitted native tools available. Offer our tools as optional additions for useful capabilities such as rig access or local delegation. Avoid hiding a native tool, forcing a local equivalent or changing approval settings to make clients look alike. Provider namespaces belong in the adapter. Reconcile uncertain writes before any retry.
+
+**Turn observed outcomes into local tests.** Start with an approved activity record or a user-provided example. Record only the task, visible operations, constraints and verified outcome needed to build a sanitized fixture. Keep unavailable details unknown. Never infer a tool preference from a forced choice. No background collection is required.
+
+For example, a cloud agent might locate the commit that introduced a regression and verify a fix. Give a local agent a temporary repository with a known regression. Check whether it identifies the commit, cites the affected lines and runs the relevant check. If the agent can read files and history individually but cannot complete the task, investigate how it selects and combines those tools before adding a new one.
 
 | Local capability | Current path | Next useful local test inspired by cloud tools |
 |---|---|---|
@@ -16,7 +20,7 @@ A local lead and a delegated worker should learn one operation name, argument sc
 | Agent coordination | Delegation belongs to the lead. Local workers have bounded calls and journals. | Run sibling assignments and collect receipts after disconnect and cancellation without starting duplicate work. |
 | Connected applications | Fourteen Google operations have a shared schema. Authentication and confirmation are separate. | Compare a read-only fixture and a denied write. For future desktop and CAD tools, begin with a paired read-only adapter and a document identity check. |
 
-For each proposed capability, record the user task, the current local gap, the smallest reusable operation and the evidence that would prove success. Compare the same fixture across local models first. Include wrong arguments, missing grants, output size, calls to completion and elapsed time. Benchmark cloud reuse separately. A provider-specific limitation cannot veto a working local capability.
+Compare the same fixture across local models first. Include wrong arguments, missing grants, output size, calls to completion, evidence quality and elapsed time. If offering a local tool to a cloud client, compare task results with and without the offer under equivalent permissions. Watch for confusion, duplicate calls and latency. A cloud model choosing its own tools is a valid outcome.
 
 **Regression checks.** Run `python tools/run_test_suite.py agent_runtime` in Harness. Gateway `tests/test_local_tool_parity.py` compares real local file reads, Git status and diff on a temporary repository with the worker bridge. Set `TEST_HARNESS_TOOLS` to a Harness tools directory for non-sibling checkouts. These checks exercise tool behavior without model inference.
 
