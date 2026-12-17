@@ -106,6 +106,19 @@ def _child_tools(agent: Path, out: Path, tool_profile: str,
     return ['--no-tools', '--no-mcp']
 
 
+def child_tool_server(agent, out, tool_profile, workspace_root):
+    _child_tools(agent, out, tool_profile, workspace_root)
+    tool_bridge = None
+    if tool_profile != 'none':
+        server_name, server_config = next(iter(json.loads((agent / 'mcp.json').read_text())['mcpServers'].items()))
+        tool_bridge = {'name': server_name,
+                       'command': [server_config['command'], *server_config['args']],
+                       'tools': list(server_config['toolExposure']),
+                       'reviewed_catalog': ROOT / 'tools/dashboard_tool_catalog.json'}
+        tool_bridge['definitions'] = discover_tools(tool_bridge)
+    return tool_bridge
+
+
 def resolve_child(gateway: str, parent_id: str, agent_type: str,
                   candidate_id: str | None = None, min_context: int = 4096,
                   context_tokens: int | None = None, worker_strategy: str = 'auto') -> dict:
@@ -240,15 +253,7 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
         out.mkdir(parents=True)
         agent = out / 'agent'
         agent.mkdir()
-        _child_tools(agent, out, tool_profile, workspace_root)
-        tool_bridge = None
-        if tool_profile != 'none':
-            server_name, server_config = next(iter(json.loads((agent / 'mcp.json').read_text())['mcpServers'].items()))
-            tool_bridge = {'name': server_name,
-                           'command': [server_config['command'], *server_config['args']],
-                           'tools': list(server_config['toolExposure']),
-                           'reviewed_catalog': ROOT / 'tools/dashboard_tool_catalog.json'}
-            tool_bridge['definitions'] = discover_tools(tool_bridge)
+        tool_bridge = child_tool_server(agent, out, tool_profile, workspace_root)
         project = run_project_agent(
             gateway=gateway, route=child['route'], expected_model=child['model'],
             prompt=prompt, agent_type=agent_type, tool_profile=tool_profile,
