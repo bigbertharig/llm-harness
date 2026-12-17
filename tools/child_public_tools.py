@@ -1,5 +1,6 @@
 """Small stdlib bridge for public MCP tools used by bounded local children."""
 
+import hashlib
 import json
 import queue
 import re
@@ -8,6 +9,26 @@ import threading
 import time
 
 MAX_MCP_LINE_CHARS = 131_072
+
+
+def reviewed_definitions(server, rows, names):
+    """Bind each requested name to exactly one live schema and its reviewed digest."""
+    selected = [row for row in rows if isinstance(row, dict) and row.get('name') in names]
+    if len(selected) != len(names) or {row['name'] for row in selected} != set(names):
+        raise ValueError('allowlisted tool is not advertised exactly once by its MCP server')
+    catalog = server.get('reviewed_catalog')
+    if catalog is not None:
+        snapshot = json.loads(catalog.read_text())
+        if snapshot.get('schema_version') != 1:
+            raise ValueError('unsupported Harness tool catalog')
+        entry = snapshot['servers'][server['name']]
+        approved = {row['name']: row['input_schema_sha256'] for row in entry['tools']
+                    if row['approval'] == 'automatic'}
+        for row in selected:
+            encoded = json.dumps(row.get('inputSchema'), sort_keys=True, separators=(',', ':')).encode()
+            if hashlib.sha256(encoded).hexdigest() != approved.get(row['name']):
+                raise ValueError(f"unreviewed MCP schema for {server['name']}.{row['name']}")
+    return selected
 
 
 def discover_tools(server, timeout=15):
@@ -60,11 +81,7 @@ def discover_tools(server, timeout=15):
                                      'method': 'notifications/initialized'}) + '\n')
         proc.stdin.flush()
         rows = request(2, 'tools/list').get('tools') or []
-        definitions = [row for row in rows if isinstance(row, dict)
-                       and row.get('name') in server['tools']]
-        if {row.get('name') for row in definitions} != set(server['tools']):
-            raise ValueError('allowlisted tool is not advertised by its MCP server')
-        return definitions
+        return reviewed_definitions(server, rows, server['tools'])
     finally:
         if proc.poll() is None:
             proc.stdin.close()
@@ -248,9 +265,7 @@ def call_tool(server, tool, arguments, timeout=30):
                                      'method': 'notifications/initialized'}) + '\n')
         proc.stdin.flush()
         listed = request(2, 'tools/list')
-        if tool not in {entry.get('name') for entry in listed.get('tools', [])
-                        if isinstance(entry, dict)}:
-            raise ValueError('public tool is not advertised by its MCP server')
+        reviewed_definitions(server, listed.get('tools', []), [tool])
         return request(3, 'tools/call', {'name': tool, 'arguments': arguments})
     finally:
         if proc.poll() is None:

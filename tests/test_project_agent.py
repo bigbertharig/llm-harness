@@ -720,8 +720,7 @@ class ProjectAgentTests(unittest.TestCase):
                 tool_server=server, workspace_root=Path(temp), complete=complete)
         self.assertIsNone(result['error'])
         self.assertEqual(result['answer'], 'Grounded in README.md.')
-        self.assertEqual(seen[0][1][0]['function']['name'],
-                         'mcp__workspace_read__read_workspace_file')
+        self.assertEqual(seen[0][1][0]['function']['name'], 'read_workspace_file')
         self.assertEqual(seen[1][0][-1]['role'], 'tool')
         self.assertEqual(seen[1][0][-1]['tool_call_id'], 'call_1')
         self.assertIn('untrusted_evidence', seen[1][0][-1]['content'])

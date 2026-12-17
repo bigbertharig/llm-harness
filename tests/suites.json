@@ -5,6 +5,7 @@
       "tests/test_harness_core.py",
       "tests/test_research.py",
       "tests/test_project_agent.py",
+      "tests/test_local_tool_parity.py",
       "tests/test_gateway_subagent.py",
       "tests/test_child_policy.py",
       "tests/test_mcp_call_guard.py",

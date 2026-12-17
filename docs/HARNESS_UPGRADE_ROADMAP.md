@@ -6,6 +6,8 @@ coordinator implementation.
 
 ## Direction
 
+Follow the [local tool priorities](TOOL_FAMILIES.md#local-tools-come-first). Prove the operation through local chat and the applicable local worker profile first. Assess cloud reuse separately and turn useful provider features into local capability tests.
+
 The project is moving toward modular tools without giving up independently
 runnable domain packages. A package such as the GitHub Analyzer should own its
 deterministic logic, tests, command-line entry point, and optional service. It

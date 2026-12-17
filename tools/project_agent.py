@@ -41,13 +41,6 @@ WORKSPACE_JOB_TOOL_DEFINITION = {'name': 'run_workspace_job',
          'name': {'type': 'string', 'minLength': 1, 'maxLength': 60}},
          'required': ['name'], 'additionalProperties': False}}
 
-WORKSPACE_TOOLS = ('list_workspace_files', 'find_workspace_files',
-                   'read_workspace_file', 'read_workspace_document_chunk',
-                   'search_workspace_text')
-WORKSPACE_GIT_TOOLS = ('get_workspace_git_status', 'get_workspace_git_log',
-                       'get_workspace_git_diff', 'get_workspace_git_commit',
-                       'compare_workspace_git_revisions',
-                       'read_workspace_file_at_revision', 'get_workspace_file_history')
 ROOT = Path(__file__).resolve().parents[1]
 MAX_AGENT_OUTPUT_TOKENS = 4096
 MAX_AGENT_TIMEOUT_SECONDS = 600
@@ -137,7 +130,7 @@ def _message_text(packet: dict) -> str:
 
 
 def _tool_instruction(server: dict, max_tool_calls: int, *, optional: bool = False) -> str:
-    names = ['mcp__' + server['name'] + '__' + name for name in server['tools']]
+    names = server['tools']
     instruction = ((' If no tool is needed, answer directly. ' if optional else '') +
             f' TOOL PHASE CONTRACT: Prefer native function calls and request at most '
             f'{MAX_TOOL_BATCH_CALLS} independent native tools in one turn. If native calls are unavailable, '
@@ -163,10 +156,10 @@ def _openai_tools(server: dict | None) -> list[dict]:
     allowed = set(server['tools'])
     definitions = server.get('definitions') or []
     by_name = {row.get('name'): row for row in definitions if isinstance(row, dict)}
-    if set(by_name) != allowed:
+    if set(by_name) != allowed or len(definitions) != len(allowed) or len(server['tools']) != len(allowed):
         raise ValueError('tool definitions must exactly match the tool allowlist')
     return [{'type': 'function', 'function': {
-        'name': 'mcp__' + server['name'] + '__' + name,
+        'name': name,
         'description': by_name[name].get('description', ''),
         'parameters': by_name[name].get('inputSchema', {'type': 'object'}),
     }} for name in server['tools']]
@@ -208,6 +201,8 @@ def _native_requests(packet: dict, server: dict) -> list[tuple[str, dict, str]]:
     if not isinstance(rows, list):
         return []
     allowed = {'mcp__' + server['name'] + '__' + name: name for name in server['tools']}
+    # Accept previously recorded names only for the bound server. Advertise one spelling.
+    allowed.update({name: name for name in server['tools']})
     requests = []
     for row in rows[:MAX_TOOL_BATCH_CALLS]:
         function = row.get('function') if isinstance(row, dict) else None
@@ -639,8 +634,7 @@ def run_agent(*, gateway: str, route: str, expected_model: str, prompt: str,
                 if (name in tool_server['tools'] and isinstance(probability, (int, float))
                         and probability >= 0.8):
                     selected_tools = [row for row in advertised_tools
-                                      if row['function']['name'] ==
-                                      'mcp__' + tool_server['name'] + '__' + name]
+                                      if row['function']['name'] == name]
                     selection['status'] = 'selected'
             except Exception as exc:
                 selection['error_code'] = type(exc).__name__
@@ -1289,7 +1283,7 @@ def main() -> int:
     if args.tool_profile == 'workspace_read':
         if args.workspace_root is None:
             parser.error('--workspace-root is required for workspace_read')
-        server = {'name': 'workspace_read', 'tools': list(WORKSPACE_TOOLS),
+        server = {'name': 'workspace_read', 'tools': [row['name'] for row in WORKSPACE_TOOL_DEFINITIONS],
                   'definitions': WORKSPACE_TOOL_DEFINITIONS,
                   'command': [os.fspath(Path(os.sys.executable)),
                               os.fspath(Path(__file__).with_name('workspace_read_mcp.py')),
@@ -1311,7 +1305,7 @@ def main() -> int:
     elif args.tool_profile == 'workspace_git':
         if args.workspace_root is None:
             parser.error('--workspace-root is required for workspace_git')
-        server = {'name': 'workspace_git', 'tools': list(WORKSPACE_GIT_TOOLS),
+        server = {'name': 'workspace_git', 'tools': [row['name'] for row in WORKSPACE_GIT_TOOL_DEFINITIONS],
                   'definitions': WORKSPACE_GIT_TOOL_DEFINITIONS,
                   'command': [os.fspath(Path(os.sys.executable)),
                               os.fspath(Path(__file__).with_name('workspace_git_mcp.py')),

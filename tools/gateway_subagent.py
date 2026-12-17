@@ -46,84 +46,48 @@ def malformed_child_output(text: str) -> bool:
     return len(text) >= 400 and len(compact) * 3 < len(text)
 
 
-def _validate_child_tools(tool_profile: str, workspace_root: Path | None = None) -> None:
-    """Fail before route allocation when a requested child tool surface is unavailable."""
+def _validate_child_tools(tool_profile: str, workspace_root: Path | None = None) -> tuple[str, list[str]]:
+    """Resolve reviewed tools in registry order before reserving a model."""
     if tool_profile == 'none':
-        return
-    if tool_profile not in ('public_research', 'workspace_read', 'workspace_git', 'google_workspace'):
+        return '', []
+    bindings = {'public_research': ('rig_search', SEARCH_SERVER),
+                'workspace_read': ('workspace_read', WORKSPACE_SERVER),
+                'workspace_git': ('workspace_git', WORKSPACE_GIT_SERVER),
+                'google_workspace': ('google_workspace', GOOGLE_SERVER)}
+    if tool_profile not in bindings:
         raise ValueError('unknown child tool profile')
+    server_name, script = bindings[tool_profile]
     contract = get_tool_profile(tool_profile)
-    if contract.requires_workspace and workspace_root is None:
-        raise ValueError(f'{tool_profile} requires a selected workspace root')
-    registry = json.loads(TOOL_REGISTRY.read_text())
-    if tool_profile == 'public_research':
-        server_name = 'rig_search'
-        names = ('search_web', 'fetch_page', 'fetch_pdf_text')
-        surface = registry['surfaces'][server_name]
-        approved = {row['name'] for row in surface['tools'] if row.get('approval') == 'automatic'}
-        if surface.get('status') != 'dashboard' or approved != contract.tools:
-            raise ValueError('public research tools are not approved in the harness catalog')
-        env_file = Path(os.environ.get('RIG_SEARCH_ENV_FILE') or ROOT / '.env').resolve()
-        if not SEARCH_SERVER.is_file():
-            raise ValueError('public research MCP server is unavailable')
-    elif tool_profile == 'workspace_read':
-        names = ('list_workspace_files', 'find_workspace_files', 'read_workspace_file',
-                 'read_workspace_document_chunk', 'search_workspace_text')
-        surface = registry['surfaces']['workspace_read']
-        approved = {row['name'] for row in surface['tools'] if row.get('approval') == 'automatic'}
-        if (surface.get('status') != 'dashboard' or approved != contract.tools or
-                workspace_root is None or not workspace_root.is_dir() or
-                not WORKSPACE_SERVER.is_file()):
-            raise ValueError('workspace read tools or selected root are unavailable')
-    elif tool_profile == 'workspace_git':
-        names = ('get_workspace_git_status', 'get_workspace_git_log',
-                 'get_workspace_git_diff', 'get_workspace_git_commit',
-                 'compare_workspace_git_revisions', 'read_workspace_file_at_revision',
-                 'get_workspace_file_history')
-        surface = registry['surfaces']['workspace_git']
-        approved = {row['name'] for row in surface['tools'] if row.get('approval') == 'automatic'}
-        if (surface.get('status') != 'dashboard' or approved != contract.tools or
-                workspace_root is None or not workspace_root.is_dir() or
-                not WORKSPACE_GIT_SERVER.is_file()):
-            raise ValueError('workspace Git tools or selected root are unavailable')
-    else:
-        surface = registry['surfaces']['google_workspace']
-        approved = {row['name'] for row in surface['tools'] if row.get('approval') == 'automatic'}
-        if (surface.get('status') != 'dashboard' or not approved
-                or not approved <= contract.tools or not GOOGLE_SERVER.is_file()):
-            raise ValueError('Google Workspace tools are not approved or unavailable')
+    if contract.requires_workspace and (workspace_root is None or not workspace_root.is_dir()):
+        raise ValueError(f'{tool_profile} requires a selected root')
+    surface = json.loads(TOOL_REGISTRY.read_text())['surfaces'][server_name]
+    names = [row['name'] for row in surface['tools'] if row.get('approval') == 'automatic']
+    approved = set(names)
+    if (surface.get('status') != 'dashboard' or not names or len(names) != len(approved)
+            or not approved <= contract.tools
+            or (tool_profile != 'google_workspace' and approved != contract.tools)):
+        raise ValueError(f'{server_name} tools are not approved in the harness catalog')
+    if not script.is_file():
+        raise ValueError(f'{server_name} MCP server is unavailable')
+    return server_name, names
 
 
 def _child_tools(agent: Path, out: Path, tool_profile: str,
                  workspace_root: Path | None = None) -> list[str]:
     """Build a per-child MCP allowlist from the harness's approved inventory."""
-    _validate_child_tools(tool_profile, workspace_root)
+    server_name, names = _validate_child_tools(tool_profile, workspace_root)
     if tool_profile == 'none':
         return ['--no-tools', '--no-mcp']
     if tool_profile == 'public_research':
-        server_name = 'rig_search'
-        names = ('search_web', 'fetch_page', 'fetch_pdf_text')
         env_file = Path(os.environ.get('RIG_SEARCH_ENV_FILE') or ROOT / '.env').resolve()
         args = [str(SEARCH_SERVER), str(out / 'search_events.jsonl')]
         if env_file.is_file():
             args += ['--env-file', str(env_file)]
         args += ['--endpoint', 'http://127.0.0.1:8888', '--providers', 'searxng']
-    elif tool_profile == 'workspace_read':
-        server_name = 'workspace_read'
-        names = ('list_workspace_files', 'find_workspace_files', 'read_workspace_file',
-                 'read_workspace_document_chunk', 'search_workspace_text')
-        args = [str(WORKSPACE_SERVER), '--root', str(workspace_root)]
-    elif tool_profile == 'workspace_git':
-        server_name = 'workspace_git'
-        names = ('get_workspace_git_status', 'get_workspace_git_log',
-                 'get_workspace_git_diff', 'get_workspace_git_commit',
-                 'compare_workspace_git_revisions', 'read_workspace_file_at_revision',
-                 'get_workspace_file_history')
-        args = [str(WORKSPACE_GIT_SERVER), '--root', str(workspace_root)]
+    elif tool_profile in ('workspace_read', 'workspace_git'):
+        script = WORKSPACE_SERVER if tool_profile == 'workspace_read' else WORKSPACE_GIT_SERVER
+        args = [str(script), '--root', str(workspace_root)]
     else:
-        server_name = 'google_workspace'
-        surface = json.loads(TOOL_REGISTRY.read_text())['surfaces'][server_name]
-        names = tuple(row['name'] for row in surface['tools'] if row.get('approval') == 'automatic')
         args = [str(GOOGLE_SERVER)]
     (agent / 'mcp.json').write_text(json.dumps({'mcpServers': {server_name: {
         'command': sys.executable,
@@ -282,7 +246,8 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
             server_name, server_config = next(iter(json.loads((agent / 'mcp.json').read_text())['mcpServers'].items()))
             tool_bridge = {'name': server_name,
                            'command': [server_config['command'], *server_config['args']],
-                           'tools': list(server_config['toolExposure'])}
+                           'tools': list(server_config['toolExposure']),
+                           'reviewed_catalog': ROOT / 'tools/dashboard_tool_catalog.json'}
             tool_bridge['definitions'] = discover_tools(tool_bridge)
         project = run_project_agent(
             gateway=gateway, route=child['route'], expected_model=child['model'],
