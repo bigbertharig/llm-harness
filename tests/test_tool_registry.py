@@ -114,3 +114,31 @@ def test_diagnostics_combined_surface_preserves_result_shapes(tmp_path):
     assert [result["structuredContent"]["value"] for result in results[2:4]] == [45, 42]
     assert results[4]["content"][0]["text"] == results[4]["structuredContent"]["receipt"]
     assert results[5]["content"] == [] and results[5]["structuredContent"]["entry"]["key"] == "beta"
+
+
+def test_official_mcp_and_future_hosts_are_separate_from_runnable_tools():
+    connections = json.loads((ROOT/"tools/mcp_connections.json").read_text())
+    assert connections["version"] == 1
+    for spec in connections["official"].values():
+        assert spec["url"].startswith("https://") and spec["tools"]
+        assert not set(spec["tools"]) & {"execute","create_project","delete_project"}
+    assert set(connections["planned"]) == {"desktop","solidworks"}
+    for spec in connections["planned"].values():
+        assert spec["tools"]==[] and spec["enabled"] is False
+        assert "operator_approval" in spec["requires"]
+        assert "command" not in spec and "url" not in spec
+
+
+def test_candidate_only_records_commit_and_review_steps(tmp_path):
+    from stage_mcp_candidate import stage
+    import pytest
+    subprocess.run(["git","init","-q",str(tmp_path)],check=True)
+    subprocess.run(["git","-C",str(tmp_path),"-c","user.name=test","-c","user.email=t@example.org",
+                    "commit","-q","--allow-empty","-m","candidate"],check=True)
+    out = tmp_path/"queue"
+    row = stage(tmp_path,"demo","Internal",out)
+    assert row["status"]=="review" and "command" not in row and len(row["revision"])==40
+    with pytest.raises(ValueError):
+        stage(tmp_path,"../demo","Internal",out)
+    with pytest.raises(FileExistsError):
+        stage(tmp_path,"demo","Internal",out)
