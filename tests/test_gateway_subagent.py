@@ -444,6 +444,31 @@ class GatewaySubagentRequest(unittest.TestCase):
                     run.assert_called_once()
                     release.assert_called_once()
 
+    def test_mcp_preserves_parent_and_pins_generic_work_to_shared_service(self):
+        import io
+        import runpy
+        server = Path(__file__).resolve().parents[1] / 'tools/gateway_subagent_mcp.py'
+
+        def worker(**kwargs):
+            kwargs['out'].mkdir()
+            return {'exit_code': 0, 'roster_stable': True, 'answer': 'done', 'released': True}
+
+        for parent in (*gateway_subagent.CLOUD_PARENTS, 'gpu-rig/shared-35b-main'):
+            with self.subTest(parent=parent), tempfile.TemporaryDirectory() as temp:
+                packet = {'id': 1, 'method': 'tools/call', 'params': {'name': 'delegate_task',
+                          'arguments': {'agent_type': 'research', 'task': 'inspect'}}}
+                argv = [str(server), '--parent-route', parent, '--receipt-dir', temp]
+                with patch.object(sys, 'argv', argv), patch.object(sys, 'stdin', io.StringIO(json.dumps(packet))), \
+                        patch.object(sys, 'stdout', io.StringIO()) as output, patch('signal.signal'), \
+                        patch('gateway_subagent.run_child', side_effect=worker) as child:
+                    runpy.run_path(str(server))
+                response = json.loads(output.getvalue())['result']
+                self.assertFalse(response['isError'], response)
+                receipt = Path(temp) / response['structuredContent']['receipt_id'] / 'summary.json'
+                self.assertTrue(json.loads(receipt.read_text())['released'])
+                self.assertEqual(child.call_args.kwargs['parent_id'], parent)
+                self.assertEqual(child.call_args.kwargs['worker_strategy'], 'shared_model')
+
     def test_mcp_launch_arguments_expose_simple_tool(self):
         server = Path(__file__).resolve().parents[1] / 'tools/gateway_subagent_mcp.py'
         with tempfile.TemporaryDirectory() as temp:

@@ -10,7 +10,7 @@ import sys
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-from gateway_subagent import run_child
+from gateway_subagent import CLOUD_PARENTS, run_child
 from subagent_contract import RESULT_FORMATS
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -35,6 +35,10 @@ if config.cloud_parent:
     if config.parent_route:
         parser.error('--cloud-parent and --parent-route cannot be combined')
     config.parent_route = 'cloud/codex'
+elif config.parent_route in CLOUD_PARENTS:
+    config.cloud_parent = True
+elif (config.parent_route or '').startswith('cloud/'):
+    parser.error('unknown cloud parent')
 if not config.parent_route or not config.receipt_dir:
     parser.error('--parent-route or --cloud-parent, and --receipt-dir are required')
 if config.workspace_root:
@@ -195,6 +199,9 @@ def handle(packet):
         min_context = arguments.get('minimum_context_tokens', 4096)
         context_tokens = arguments.get('context_tokens')
         worker_strategy = arguments.get('worker_strategy', 'auto')
+        # A generic request must never spill onto a different model at saturation.
+        if worker_strategy == 'auto' and candidate_id is None:
+            worker_strategy = 'shared_model'
         tool_profile = arguments.get('tool_profile', 'none')
         result_format = arguments.get('result_format', 'report')
         if (params.get('name') != TOOL['name'] or agent_type not in ('coding', 'research')

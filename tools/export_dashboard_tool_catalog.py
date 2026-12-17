@@ -2,6 +2,7 @@
 """Export the enabled dashboard projection from harness's full tool registry."""
 
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -14,6 +15,22 @@ from harness_core.tool_contracts import normalized_contracts
 ROOT = Path(__file__).resolve().parent
 REGISTRY = ROOT / "tool_registry.json"
 OUTPUT = ROOT / "dashboard_tool_catalog.json"
+
+
+def delegation_variants(schema: dict) -> dict:
+    # Only the reviewed candidate field and profile enum vary by launcher.
+    variants = {}
+    for parent in ('cloud', 'route'):
+        for mode in ('chat', 'coding'):
+            variant = deepcopy(schema)
+            fields = variant['properties']
+            if parent == 'route':
+                del fields['candidate_id']
+            if mode == 'coding':
+                fields['tool_profile']['enum'] = ['none', 'workspace_read', 'workspace_git']
+            encoded = json.dumps(variant, sort_keys=True, separators=(',', ':')).encode()
+            variants[f'{parent}/{mode}'] = hashlib.sha256(encoded).hexdigest()
+    return {'version': 1, 'sha256': variants}
 
 
 def build(registry: dict) -> dict:
@@ -79,6 +96,8 @@ def build(registry: dict) -> dict:
             contract = contracts.get(name, {}).get(tool["name"])
             if contract is not None:
                 published["contract"] = contract
+            if (name, tool['name']) == ('local_agents', 'delegate_task'):
+                published['launcher_schemas'] = delegation_variants(schema)
             enabled.append(dict(published,input_schema=schema,input_schema_sha256=digest))
         if not enabled:
             raise ValueError(f"no dashboard tools: {name}")

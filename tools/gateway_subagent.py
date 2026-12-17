@@ -24,6 +24,7 @@ from harness_core import get_tool_profile
 from project_agent import run_agent as run_project_agent
 from subagent_contract import validate_result_request
 
+CLOUD_PARENTS = ("cloud/codex", "cloud/claude-code", "cloud/claude", "cloud/openrouter")
 ROOT = Path(__file__).resolve().parents[1]
 TOOL_REGISTRY = ROOT / 'tools/tool_registry.json'
 SEARCH_SERVER = ROOT / 'mcp_servers/rig_search/mcp_server.py'
@@ -244,7 +245,7 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
     out = out.resolve()
     if out.exists():
         raise FileExistsError(out)
-    if parent_id == 'cloud/codex' and candidate_id in ('codex_terra', 'codex_luna'):
+    if parent_id in CLOUD_PARENTS and candidate_id in ('codex_terra', 'codex_luna'):
         raise ValueError('a cloud parent may request only a local child')
     if candidate_id in ('codex_terra', 'codex_luna') and tool_profile != 'none':
         raise ValueError('the selected Codex child does not support this tool profile')
@@ -269,7 +270,7 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
         selected = fetch_ready_roster(gateway, os.environ.get('LLM_GATEWAY_API_KEY'))
         by_id = {row['id']: row for row in selected['data']}
         parent = by_id.get(parent_id)
-        if (parent_id != 'cloud/codex' and not parent) or \
+        if (parent_id not in CLOUD_PARENTS and not parent) or \
                 by_id.get(child['route'], {}).get('gpu_ids') != child['gpu_ids']:
             raise ValueError('manager selection differs from ready roster')
         out.mkdir(parents=True)
@@ -297,10 +298,10 @@ def run_child(*, parent_id: str, agent_type: str, prompt: str, out: Path, gatewa
         exit_code = 0 if answer and not error else 1
         after = fetch_ready_roster(gateway, os.environ.get('LLM_GATEWAY_API_KEY'))
         after_rows = {row['id']: row for row in after['data']}
-        stable = ((parent_id == 'cloud/codex' or after_rows.get(parent['id']) == parent) and
+        stable = ((parent_id in CLOUD_PARENTS or after_rows.get(parent['id']) == parent) and
                   after_rows.get(child['route']) == by_id[child['route']])
         receipt = {'agent_type': agent_type, 'parent_route': parent_id,
-                   'parent_gpu_ids': [] if parent_id == 'cloud/codex' else parent['gpu_ids'],
+                   'parent_gpu_ids': [] if parent_id in CLOUD_PARENTS else parent['gpu_ids'],
                    'child_route': child['route'], 'child_gpu_ids': child['gpu_ids'],
                    'child_model': child['model'], 'child_context': child['context_length'],
                    'service_instance_id': child.get('service_instance_id'),

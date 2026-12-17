@@ -282,6 +282,15 @@
         {
           "name": "delegate_task",
           "approval": "automatic",
+          "launcher_schemas": {
+            "version": 1,
+            "sha256": {
+              "cloud/chat": "249bcdfcde8ab28e8e0bc7f0f2963239442747f52b80306c9ab2b9fdcca9f3d7",
+              "cloud/coding": "cb3bc32586cea3e3174eef4ba222b899cf90d429d5ecd0ce0da9a49ec58acd24",
+              "route/chat": "c2e2aaacddf3ecc4dd268e46c0cb03666cbed848ccacc65a51b55c7fa20967eb",
+              "route/coding": "336992d183760ce7bd1ddc4e4537e2287d2e42439607a7d494789235977de071"
+            }
+          },
           "input_schema": {
             "additionalProperties": false,
             "properties": {
