@@ -51,11 +51,9 @@ Remote attachment must not depend on the client retaining all text. The UI can r
 
 ## Delegation to a shared model pool
 
-The model-facing request remains small: agent_type and task, with an optional explicit model preference when the user or task requires one. Harness creates a separate child run and asks Orchestration for any local route preparation with the parent route, capability, context requirement and concurrency budget. It does not decide whether a child reuses the parent's loaded model, shares another ready model, gets a duplicate instance of that model, or uses a different model on free GPUs. Orchestration returns an admitted ready route or a typed queued, busy, failed-load or timeout result. Only then does the harness start the child turn. Keep the child transcript, tool authority, context, and result receipt separate even when the serving endpoint is shared.
+Follow `llm-gateway/docs/LOCAL_AGENT_DELEGATION.md` for delegation policy. Request an agent type and task with an optional explicit model choice. The default is a private chat on the local lead’s deployment or a headless pool for a cloud lead. Orchestration owns placement and admission. Wait within budget or report a typed refusal on saturation.
 
-Orchestration has passed a live shared-KV main/attached Gateway turn on separate GPUs. Multi-agent shared-server scheduling and throughput remain a separate research path. Orchestration must measure and enforce active slots, per-slot context/KV memory, queuing, cancellation, fairness and throughput. It may instead load a second instance on disjoint GPUs, or a different eligible model. The harness should expose no GPU mechanics to the model and should never treat a second child as permission to evict an active profile.
-
-Tests: direct two-request shared-server baseline, then one parent and two children with independent prompts and tool receipts; compare serial versus concurrent throughput and token/context accounting. Include saturation, cancellation, a failed child, a cold duplicate instance, a busy rig, and an Orchestration restart. Run the same simple delegation task through all six controller adapters and several model sizes once Orchestration admission is stable. Record whether children shared an instance or used separate instances; do not merge those results.
+Harness binds each run to a distinct chat lease with private history, tools, journal and receipt. Verify the service and chat generation before dispatch. Cancellation releases only the child claim. Test two overlapping siblings, a busy pool, cancellation, clean reuse, failed detach and restart reconciliation through real adapters. Compare serial and parallel evidence, latency and context accounting.
 
 ## Machine inspection and coding tools
 

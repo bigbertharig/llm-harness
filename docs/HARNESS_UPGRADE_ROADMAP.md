@@ -183,15 +183,9 @@ Define benchmarked task classes such as:
 
 For each class, Benchmarking should publish quality, tool-call reliability,
 context needs, latency class, memory/runtime requirements, and failure modes.
-Gateway can then select the least costly capable offer. Harness should record
-requested capability, selected route, served identity, effective limits, and
-the benchmark receipt behind the choice, without hard-coding model names.
+For delegation follow `llm-gateway/docs/LOCAL_AGENT_DELEGATION.md`. Prefer independent chats of the strongest approved local generalist on one deployment. Queue when full. Benchmark a specialist against the same model with task-specific instructions and tools. Require a unique capability or repeatable benefit including load cost and foreground interference before automatic selection. Respect explicit user choices.
 
-Parallel dual-model analysis is a Gateway work-graph decision. Each branch is a
-normal bounded Harness run over the same immutable evidence bundle. A
-deterministic comparison tool or a separately identified adjudication step
-should explain agreements, disagreements, missing evidence, and unsupported
-claims.
+Gateway owns branch selection. Harness records requested capability, actual service and chat identity, effective limits and benchmark evidence without hard-coding model names. Compare bounded runs on immutable inputs and check claims against source evidence.
 
 ### 7. Context and result discipline
 
