@@ -1,45 +1,5 @@
 {
   "load_recipes": {
-    "nemotron74_expert1060_chat1060_v1": {
-      "evidence": [
-        "results/runtime_experiments/kv_expert_chat_20261107/README.md",
-        "results/runtime_experiments/kv_matched_placement_20261107/README.md"
-      ],
-      "model": "nemotron-3.5-bolt:74b-a9b",
-      "placement": {
-        "chat_state": [
-          "gpu_workers"
-        ],
-        "experts": [
-          "gpu_workers"
-        ],
-        "weights": [
-          "gpu0"
-        ]
-      },
-      "procedure": "kv_expert_private_v1",
-      "status": "research"
-    },
-    "nemotron74_shared_kv_http_v1": {
-      "evidence": [
-        "results/runtime_experiments/nemotron_shared_kv_http_20261116/README.md"
-      ],
-      "model": "nemotron-3.5-bolt:74b-a9b",
-      "placement": {
-        "chat_state": [
-          "gpu0",
-          "gpu_workers"
-        ],
-        "experts": [
-          "gpu_workers"
-        ],
-        "weights": [
-          "gpu0"
-        ]
-      },
-      "procedure": "shared_kv_http_v1",
-      "status": "validated"
-    },
     "qwen27_3090_five_kv1060_v1": {
       "evidence": [
         "results/runtime_experiments/kv_local_worker_matrix_20261107/README.md",
@@ -385,7 +345,7 @@
           ]
         }
       },
-      "status": "active"
+      "status": "archived"
     },
     "inkling-2:mini": {
       "aliases": [],
@@ -427,7 +387,7 @@
           "good_for": []
         }
       },
-      "status": "active"
+      "status": "archived"
     },
     "k2-v2-instruct:70b": {
       "aliases": [],
@@ -557,7 +517,7 @@
           "good_for": []
         }
       },
-      "status": "active"
+      "status": "archived"
     },
     "nex-n2.5:mini": {
       "aliases": [],
@@ -1172,7 +1132,7 @@
           "good_for": []
         }
       },
-      "status": "active"
+      "status": "archived"
     },
     "smollm3:3b": {
       "aliases": [],
@@ -1187,7 +1147,7 @@
     }
   },
   "schema": "harness-model-library/2",
-  "source_sha256": "fa3e17c0c5a5a6918b1ef3a3cbec12c21c95bf0ac09a897b5de68468367bca0c",
+  "source_sha256": "fc6895b85e231de2eb032cc827702eb1eb0c2307118b0e9905f5e33b80251c77",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [
@@ -1210,34 +1170,6 @@
       "model": "gpt-5.6-terra",
       "provider": "codex",
       "status": "candidate"
-    },
-    "nemotron74_shared_1060": {
-      "agent_types": [
-        "coding",
-        "research"
-      ],
-      "context_allocation": "dynamic_at_attach",
-      "context_cap": 262144,
-      "context_default": 262144,
-      "context_min": 16384,
-      "evidence": "results/runtime_experiments/nemotron_f16_context_sweep_20261118/README.md",
-      "max_attached_chats": 4,
-      "memory_estimate": {
-        "admission_reserve_mib": 256,
-        "fixed_compute_mib": 6,
-        "kv_mib_at_262144": 2048,
-        "method": "linear_f16_kv_plus_measured_per_context_parent_state",
-        "shared_parent_mib_per_chat": 182
-      },
-      "mode": "gpu1060-chat-f16",
-      "model": "nemotron-3.5-bolt:74b-a9b",
-      "placement_policy": "spread_then_stack",
-      "provider": "rig_shared_chat",
-      "requires": {
-        "mode": "gpu0-main-f16-experts1234",
-        "model": "nemotron-3.5-bolt:74b-a9b"
-      },
-      "status": "experimental"
     },
     "qwen35_headless_worker_pool": {
       "agent_types": [
