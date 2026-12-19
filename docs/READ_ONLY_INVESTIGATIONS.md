@@ -9,9 +9,7 @@ from harness_core import Page, ResearchPolicy, investigate, review_evidence
 
 result = investigate(
     question,
-    policy=ResearchPolicy(model=selected_model, rounds=5, max_calls=24,
-                          max_pages=2, page_chars=1400, evidence_chars=18000,
-                          max_tokens=2048, final_tokens=2048),
+    policy=ResearchPolicy.for_context(selected_model, admitted_per_chat_tokens),
     ask=provider,
     execute=read_only_dispatcher,
     validate=check_answer,
@@ -33,15 +31,28 @@ For sustained work, start with 65,536 positions **per chat** and pass the
 actual admitted capacity. Use the same read-only callbacks as above.
 
 ```python
-policy = ResearchPolicy.for_context(selected_model, admitted_per_chat_tokens,
-                                    round_chars=19200, final_tokens=2048)
+policy = ResearchPolicy.for_context(selected_model, admitted_per_chat_tokens)
 ```
 
-At 64K the default allows 19,200 new characters per round and 49,152
-across the investigation. The remaining round allowance is shared among
-pending actions before continuations. A smaller window lowers both caps.
-Record these character counts separately from provider token usage.
-The original constructor retains fixed-page behavior for existing trials.
+Version 2 gives every model the same starting settings. At 64K, research
+and final calls each allow up to 8,192 generated tokens. This allowance
+scales with the admitted window up to that ceiling. An explicit done signal
+can end research immediately. The model chooses which questions need more
+evidence. Three consecutive rounds without new content stop repetitive
+searches. Backstops are 24 research rounds, 96 page calls and one hour
+of research, checked between callbacks. Provider deadlines still apply.
+
+A round shares 19,200 characters between requests at 64K. The total
+character ceiling scales with context (65,536 at 64K). The rendered prompt
+and answer reserve can bind sooner. When a page would crowd out the
+answer, the driver tries a smaller page at the same cursor. Retries count
+against the call budget. Only admitted pages supply citations.
+
+Prefer the shared policy. Apply a named override such as
+`final_tokens=12288` only for a measured model and task combination.
+Record the resolved policy and compare evidence coverage, verdicts,
+citations, cutoffs and elapsed time on identical tasks. The fixed
+constructor remains available to reproduce earlier trials.
 
 The driver estimates the rendered prompt conservatively using UTF-8 bytes
 for local byte-fallback models. It reserves 2,048 positions for provider

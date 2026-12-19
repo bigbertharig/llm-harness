@@ -207,3 +207,48 @@ def test_tiny_round_remainder_does_not_consume_next_page():
                    evidence_chars=49152, page_chars=19200, round_chars=19200)
     assert [call.args[1:] for call in execute.call_args_list] == [(0, 19200), (1, 19200)]
     assert result["final"] == ANSWER
+
+
+def wide(ask, execute, **options):
+    return investigate(QUESTION, policy=ResearchPolicy.for_context("fixture", 65536, **options),
+                       ask=ask, execute=execute, validate=validate, output_instructions=OUTPUT,
+                       tool_instructions=TOOLS)
+
+
+def test_wide_allows_productive_search_beyond_old_limits_and_early_finish():
+    queries = [{"tools": [[str(i)]]} for i in range(30)]
+    def execute(action, cursor, cap):
+        tag = f"A{action[0]}-{cursor}"
+        return Page(tag, [tag], cursor+1)
+    ask = reply(*queries[:14], {"done": True}, {"ids": ["A13-1"]})
+    result = wide(ask, execute)
+    assert result["calls"] == 28 and result["stop"] == "model_ready"
+    assert all(c.kwargs["max_tokens"] == 8192 for c in ask.call_args_list)
+    assert result["errors"] == []
+    early = wide(reply(queries[0], {"done":True}, {"ids":["A0-0"]}), execute)
+    assert early["calls"] == 2 and early["stop"] == "model_ready"
+
+
+def test_wide_stalls_and_explicit_overrides():
+    result = wide(reply(QUERY, QUERY, QUERY, QUERY, ANSWER), catalog)
+    assert result["stop"] == "no_progress" and result["calls"] == 2
+    limited = wide(reply(QUERY, {"ids":["A1"]}), catalog, max_calls=1, final_tokens=3000)
+    assert limited["stop"] == "call_limit" and limited["policy"]["final_tokens"] == 3000
+    assert ResearchPolicy.for_context("small",8192).max_tokens == 1024
+    assert ResearchPolicy.for_context("large",262144).evidence_chars == 262144
+
+
+def test_oversize_page_retries_same_cursor_and_replays_only_admitted_ids():
+    def execute(action,cursor,cap):
+        tag = f"A{cap}"
+        return Page(tag.ljust(cap,"界"), [tag])
+    result = wide(reply(QUERY, {"done":True}, {"ids":["A9600"]}), execute)
+    ops = result["events"][0]["tools"]
+    assert [(op["cursor"],op["status"]) for op in ops] == [(0,"page_too_large"),(0,"ok")]
+    assert result["seen"] == ["A9600"] and result["calls"] == 2
+    assert len(rebuild_evidence(result, execute)) == 1
+
+
+def test_wide_does_not_mistake_unrelated_json_for_done():
+    result = wide(reply({"answer":"maybe"}, QUERY, {"done":True}, ANSWER), catalog)
+    assert result["calls"] == 2 and result["final"] == ANSWER

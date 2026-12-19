@@ -33,6 +33,7 @@ class ResearchPolicy:
 
     context_tokens: int | None = None
     round_chars: int | None = None
+    policy_version: int | None = None
 
     @classmethod
     def for_context(cls, model, context_tokens, *, round_chars=19200, **options):
@@ -42,9 +43,14 @@ class ResearchPolicy:
         if type(round_chars) is not int or round_chars < 1:
             raise ValueError("invalid round_chars")
         cap = min(round_chars, context_tokens // 3)
+        # Keep per-turn requests focused. Increase room for productive follow-ups.
+        output = min(8192, context_tokens // 8)
+        defaults = dict(rounds=24, max_calls=96, stall_rounds=3, timeout_s=3600,
+                        max_tokens=output, final_tokens=output, page_chars=cap,
+                        evidence_chars=context_tokens)
+        defaults.update(options)
         return cls(model=model, context_tokens=context_tokens, round_chars=cap,
-                   page_chars=cap, evidence_chars=min(3 * context_tokens // 4, 96000),
-                   **options)
+                   policy_version=2, **defaults)
 
     def receipt(self):
         return {k: v for k, v in asdict(self).items() if v is not None}
@@ -59,8 +65,10 @@ class ResearchPolicy:
     def __post_init__(self):
         if not isinstance(self.model, str) or not self.model.strip():
             raise ValueError("model must be a nonempty identifier")
+        if self.policy_version is not None and (self.policy_version != 2 or self.context_tokens is None):
+            raise ValueError("unsupported research policy")
         for name, value in asdict(self).items():
-            if name in {"context_tokens", "round_chars"} and value is None:
+            if name in {"context_tokens", "round_chars", "policy_version"} and value is None:
                 continue
             if name in {"model", "timeout_s"}:
                 continue
@@ -167,6 +175,12 @@ class _Search:
             self.history.append(f"{key[:180]} at {cursor}: no new content, {state}.")
             return False
         if not self.fits_final(self.pages + [page.text]):
+            # Retry the same cursor with a smaller page. Never cut source lines,
+            # admit unseen IDs, or let retries escape the caller's budgets.
+            if self.policy.policy_version == 2 and cap > 1024 and not self.exhausted():
+                record["status"] = "page_too_large"
+                self.cursors[key] = cursor
+                return self.fetch(action, key, receipts, cap // 2)
             record["status"] = "context_limit"
             self.context_full = True
             return False
@@ -269,6 +283,12 @@ def investigate(question: str, *, policy: ResearchPolicy, ask: Callable,
             _final_prompt(question, output_instructions, pages), policy.final_tokens,
             repair=bool(policy.repair_attempts))
 
+    if policy.policy_version == 2:
+        tool_instructions += (
+            "\nBefore finishing, check whether the evidence supports every part of the answer. "
+            "If a link is missing, follow it with a targeted search. Check for conflicting "
+            "evidence when relevant. Finish as soon as the evidence is sufficient."
+        )
     if not fits_final([]):
         raise ValueError("assignment exceeds final context budget")
     search = _Search(policy, execute, fits_final)
@@ -299,6 +319,14 @@ def investigate(question: str, *, policy: ResearchPolicy, ask: Callable,
                     else "research_invalid")
             break
         if "tools" not in data:
+            if policy.policy_version == 2 and not (set(data) == {"done"} and data["done"] is True):
+                events[-1]["errors"] = ["Expected a tool batch or an explicit done signal."]
+                stall += 1
+                search.history.append('Use {"tools":[[...]]} to continue or {"done":true} to finish.')
+                if stall >= policy.stall_rounds:
+                    stop = "no_progress"
+                    break
+                continue
             stop = "model_ready"
             break
         actions = data["tools"]
