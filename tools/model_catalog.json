@@ -642,14 +642,14 @@
     },
     "qwen3-coder-next:80b-a3b": {
       "aliases": [],
-      "in_testing": true,
+      "in_testing": false,
       "profiles": {
         "default": {
           "context_limit": 16384,
           "good_for": []
         }
       },
-      "status": "candidate"
+      "status": "archived"
     },
     "qwen3-coder:30b-a3b": {
       "aliases": [],
@@ -1147,7 +1147,7 @@
     }
   },
   "schema": "harness-model-library/2",
-  "source_sha256": "fc6895b85e231de2eb032cc827702eb1eb0c2307118b0e9905f5e33b80251c77",
+  "source_sha256": "3077fb6f29c136573cf8af5e0c525acff25c453b36c32ffe954def526dedfe47",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [
