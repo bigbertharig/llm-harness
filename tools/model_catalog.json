@@ -935,7 +935,7 @@
           "workload": "window-64k-fixed"
         }
       ],
-      "status": "active"
+      "status": "archived"
     },
     "qwen3.8-flash-next:q2_0": {
       "aliases": [],
@@ -1187,7 +1187,7 @@
     }
   },
   "schema": "harness-model-library/2",
-  "source_sha256": "7aa620a24c83e10bc3c399c9a6d846e3196c67977ee8aa57da34b4ffca948761",
+  "source_sha256": "fa3e17c0c5a5a6918b1ef3a3cbec12c21c95bf0ac09a897b5de68468367bca0c",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [
