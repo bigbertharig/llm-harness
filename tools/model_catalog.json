@@ -1198,11 +1198,31 @@
           "good_for": []
         }
       },
+      "runtime_metrics": [
+        {
+          "context": 65536,
+          "decode_tps": 45.642,
+          "devices": [
+            "NVIDIA GeForce RTX 3090 Ti"
+          ],
+          "end_to_end_tps": 20.55,
+          "evidence_sha256": "9bb66e310e49bf05566269af61d31e2df5b819c4a3afcf8806a12806a29fcc72",
+          "layer_split": [
+            64
+          ],
+          "prefill_tps": 1159.273,
+          "profile": "default",
+          "samples": 3,
+          "slots": 1,
+          "ubatch": 128,
+          "workload": "window-64k-fixed"
+        }
+      ],
       "status": "active"
     }
   },
   "schema": "harness-model-library/2",
-  "source_sha256": "a9dbe37804c3a892c8b388d68c657ae741af153b3e23dc0701820449f03ef493",
+  "source_sha256": "39c24c209beb8963d54e6f1fc9958be4032f9a4c775c99ca30abe0522b13f406",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [
