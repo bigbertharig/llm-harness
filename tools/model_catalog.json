@@ -1222,7 +1222,7 @@
     }
   },
   "schema": "harness-model-library/2",
-  "source_sha256": "39c24c209beb8963d54e6f1fc9958be4032f9a4c775c99ca30abe0522b13f406",
+  "source_sha256": "5577a1c66132b350436f649f63405de6e8064b1ea44d14b881b16c13b0760ba8",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [
