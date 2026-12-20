@@ -437,6 +437,17 @@
       },
       "status": "archived"
     },
+    "minicpm5:15b-a2.5b": {
+      "aliases": [],
+      "in_testing": true,
+      "profiles": {
+        "default": {
+          "context_limit": 16384,
+          "good_for": []
+        }
+      },
+      "status": "candidate"
+    },
     "minicpm5:2b": {
       "aliases": [],
       "in_testing": false,
@@ -508,6 +519,17 @@
       },
       "status": "archived"
     },
+    "nanbeige4.3:3b": {
+      "aliases": [],
+      "in_testing": true,
+      "profiles": {
+        "default": {
+          "context_limit": 8192,
+          "good_for": []
+        }
+      },
+      "status": "candidate"
+    },
     "nemotron-3.5-bolt:74b-a9b": {
       "aliases": [],
       "in_testing": false,
@@ -518,6 +540,17 @@
         }
       },
       "status": "archived"
+    },
+    "nemotron-cascade-3:30b-a3b": {
+      "aliases": [],
+      "in_testing": true,
+      "profiles": {
+        "default": {
+          "context_limit": 16384,
+          "good_for": []
+        }
+      },
+      "status": "candidate"
     },
     "nex-n2.5:mini": {
       "aliases": [],
@@ -1144,10 +1177,32 @@
         }
       },
       "status": "active"
+    },
+    "smolswarm:9b": {
+      "aliases": [],
+      "in_testing": true,
+      "profiles": {
+        "default": {
+          "context_limit": 8192,
+          "good_for": []
+        }
+      },
+      "status": "candidate"
+    },
+    "ternary-bonsai-2.5:27b": {
+      "aliases": [],
+      "in_testing": true,
+      "profiles": {
+        "default": {
+          "context_limit": 16384,
+          "good_for": []
+        }
+      },
+      "status": "candidate"
     }
   },
   "schema": "harness-model-library/2",
-  "source_sha256": "3077fb6f29c136573cf8af5e0c525acff25c453b36c32ffe954def526dedfe47",
+  "source_sha256": "dfa70cb19f053414c29e724442c7aaca46debf4256aada7462366a004b2748df",
   "subagent_catalog": {
     "codex_luna": {
       "agent_types": [
