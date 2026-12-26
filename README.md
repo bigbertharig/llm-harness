@@ -22,7 +22,7 @@ hardware operations and do not edit that service's private state.
 - [Live stress matrix](docs/LIVE_STRESS_MATRIX.md): multi-model compaction, child churn, and tool tests.
 - [Shared tool families](docs/TOOL_FAMILIES.md): tool ownership, model-neutral adapters, and Chat/Coding grants.
 - [Tool execution variants](docs/TOOL_EXECUTION_VARIANTS.md): one logical tool with validated
-  single-CPU, CPU-swarm, LLM, or GPU-script implementations and Pi-authoritative source.
+  single-CPU, CPU-swarm, LLM, or GPU-script implementations and a repository-authoritative source.
 - [Search and research tool direction](docs/SEARCH_RESEARCH_TOOL_DIRECTION.md): migration of
   topic, people, contact, and event research arms into shared tools and workflow recipes.
 - [Harness mode contract](docs/research/harness_mode_contract_2026-10-26.md): candidate boundaries and trial modes.
@@ -44,9 +44,20 @@ python3 -m venv .venv
 The default test configuration excludes ignored receipts and archived candidate results, and includes the current `rig_search` package contracts.
 Named suites in `tests/suites.json` provide smaller change-scoped runs; the full command remains the release check.
 
-## Current deployment
+## Deployment boundary
 
-Gateway and the Harness run on the Pi. `tools/project_agent.py` is the project-owned bounded turn/tool loop used by delegated local children. It consumes prepared model routes, advertises reviewed MCP schemas, enforces tool and turn budgets, records receipts, and does not own admission or GPU placement. Gateway owns dashboard conversations and its authenticated LAN/mobile front doors. Gateway's Manager still coordinates part of admission and loading; the rig-side Orchestration layer enforces hardware rules and runs admitted model services. The six external harness adapters and their old comparison runners live only in the deletion-safe `research/external_harnesses/` archive; they are not imported by the runtime or default tests. Gateway-owned saved conversations support the current desktop and phone recovery workflow. A separate durable Harness session service is a deferred design; see [future durable sessions](docs/REMOTE_SESSIONS_DESIGN.md).
+Gateway and Harness may share a controller host or run as separately installed
+services. `tools/project_agent.py` is the project-owned bounded turn/tool loop
+used by delegated local children. It consumes prepared model routes, advertises
+reviewed MCP schemas, enforces tool and turn budgets, records receipts, and
+does not own admission or accelerator placement. Gateway owns dashboard
+conversations and authenticated ingress. Orchestration enforces hardware rules
+on each runtime host and runs admitted model services. The six external harness
+adapters and their old comparison runners live only in the deletion-safe
+`research/external_harnesses/` archive; they are not imported by the runtime
+or default tests. Gateway-owned saved conversations support client recovery. A
+separate durable Harness session service is a deferred design; see
+[future durable sessions](docs/REMOTE_SESSIONS_DESIGN.md).
 
 ## Gateway interface for trials
 

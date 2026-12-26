@@ -55,17 +55,18 @@ A variant remains `candidate` until it passes:
 5. restart and receipt tests appropriate to its execution mode;
 6. model-quality benchmarks when the implementation uses an LLM.
 
-## Pi source of truth
+## Repository source of truth
 
-The Pi-hosted project repositories are the source authority for tool code,
-schemas, prompts/recipes, validators, manifests, and deployment packaging.
-Workers and GPU hosts receive immutable deployments built from that source;
-they do not become editable authorities.
+The selected, version-controlled project checkout is the source authority for
+tool code, schemas, prompts/recipes, validators, manifests, and deployment
+packaging. Workers and runtime hosts receive immutable deployments built from
+that source; they do not become editable authorities.
 
 Every executable variant therefore declares:
 
-- `source_authority=pi_repository`;
-- a relative `source_path` present in the owning Pi repository;
+- `source_authority=pi_repository` (the version 1 contract's legacy name for
+  the authoritative project repository);
+- a relative `source_path` present in the owning project repository;
 - an executor kind, placement owner, execution mode, and resource class;
 - active, candidate, or planned status.
 
@@ -80,9 +81,9 @@ worker must reject a task when the requested source revision or artifact digest
 does not match its installed package. Results must report the executed digest
 so Gateway can distinguish an unavailable variant from a stale one.
 
-Remote edits should be treated as drift and replaced from the Pi source. No
-runtime should import Python modules by reaching into a sibling checkout or a
-shared mutable directory on another node.
+Remote edits should be treated as drift and replaced from the authoritative
+project revision. No runtime should import Python modules by reaching into a
+sibling checkout or a shared mutable directory on another node.
 
 ## Selection boundary
 
