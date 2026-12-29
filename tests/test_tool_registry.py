@@ -16,10 +16,10 @@ spec.loader.exec_module(export)
 def test_registry_has_every_known_surface_and_existing_harness_code():
     registry = json.loads((ROOT / "tools/tool_registry.json").read_text())
     surfaces = registry["surfaces"]
-    assert set(surfaces) == {"freefall_local", "desktop_checks", "application_checks", "local_agents", "gateway_reset", "google_workspace", "github_public", "rig_search", "research_tools", "rig_info", "workspace_read", "workspace_git",
+    assert set(surfaces) == {"harness_tools", "freefall_local", "desktop_checks", "application_checks", "local_agents", "gateway_reset", "google_workspace", "github_public", "rig_search", "research_tools", "rig_info", "workspace_read", "workspace_git",
                              "local_control", "private_control", "local_rag_fixture", "daedalmap",
                              "deepwiki", "openai_docs", "cloudflare_docs"}
-    assert sum(len(surface["tools"]) for surface in surfaces.values()) == 84
+    assert sum(len(surface["tools"]) for surface in surfaces.values()) == 88
     for name, surface in surfaces.items():
         assert surface["tools"] or surface["status"] == "discovery_pending", name
         names = [tool["name"] for tool in surface["tools"]]
@@ -37,14 +37,14 @@ def test_dashboard_catalog_is_generated_from_registry():
     assert published["tool_contract_schema"] == "harness-tool-contract/1"
     assert published["servers"]["rig_search"]["tools"][0]["contract"]["variants"][0]["executor"] == "cpu_single"
     assert published["servers"]["workspace_read"]["tools"][0]["contract"]["effect"] == "read"
-    assert set(published["servers"]) == {"local_agents", "gateway_reset", "google_workspace", "github_public", "rig_search", "rig_info",
+    assert set(published["servers"]) == {"harness_tools", "local_agents", "gateway_reset", "google_workspace", "github_public", "rig_search", "rig_info",
                                          "workspace_read", "workspace_git", "local_control", "private_control"}
 
 
 def test_tool_categories_and_live_daedalmap_discovery():
     files = ("tool_registry.json", "tool_fixtures.json")
     categories = [json.loads((ROOT / "tools" / name).read_text())["surfaces"] for name in files]
-    assert [sum(len(surface["tools"]) for surface in group.values()) for group in categories] == [84, 6]
+    assert [sum(len(surface["tools"]) for surface in group.values()) for group in categories] == [88, 6]
     names = [name for group in categories for name in group]
     assert len(names) == len(set(names))
     assert categories[0]["daedalmap"]["category"] == "external"

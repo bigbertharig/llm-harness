@@ -676,6 +676,65 @@
         "type": "object"
       }
     },
+    "harness_tools": {
+      "window_click": {
+        "additionalProperties": false,
+        "properties": {
+          "frame": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "x": {
+            "maximum": 8191,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "y": {
+            "maximum": 8191,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "frame",
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "window_observe": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "window_stop": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "window_type": {
+        "additionalProperties": false,
+        "properties": {
+          "frame": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[ -~]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame",
+          "text"
+        ],
+        "type": "object"
+      }
+    },
     "local_agents": {
       "delegate_task": {
         "additionalProperties": false,

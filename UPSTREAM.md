@@ -36,3 +36,7 @@ without moving the reviewed revision. Review source, notices and behavior in
 a separate worktree. Shallow clones may need more history. Preserve the
 old pin and append the new revision, rationale, local adaptations and test
 receipt when a change is adopted.
+
+## Freefall desktop provider
+
+The separate [Freefall repository](https://github.com/walidboulanouar/freefall) is an MIT-licensed runtime dependency for the optional [Harness window service](docs/WINDOW_TOOLS.md). The reviewed commit is `a85dec96ac00fbbd59b36a1f308a3b57c9a1c16a` (package 0.3.1). Harness owns the source fingerprint, target policy, Windows and X11 adapters, service and tool schemas. Update the external checkout separately and review changes before repinning. Keep deployment paths and secrets out of Git.

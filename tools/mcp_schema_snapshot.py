@@ -16,7 +16,9 @@ def collect():
           'workspace_git':['tools/workspace_git_mcp.py','--root',temp],'github_public':['tools/github_public_mcp.py'],
           'local_control':['tools/host_control_mcp.py','--scope','local'],
           'private_control':['tools/host_control_mcp.py','--scope','full']}
-        schemas={}
+        sys.path.insert(0, str(ROOT/'src'))
+        from llm_harness.desktop import TOOLS
+        schemas={'harness_tools':{t['name']:t['inputSchema'] for t in TOOLS}}
         for name,args in commands.items():
             result=subprocess.run([sys.executable,*args],input=json.dumps({'jsonrpc':'2.0','id':1,'method':'tools/list'})+'\n',
                                   cwd=ROOT,capture_output=True,text=True,timeout=15,check=True)

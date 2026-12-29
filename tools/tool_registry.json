@@ -766,6 +766,34 @@
           "max_result_bytes": 2000000
         }
       }
+    },
+    "harness_tools": {
+      "owner": "llm-harness",
+      "status": "dashboard",
+      "implementation": "src/llm_harness/tool_client.py",
+      "purpose": "Operator-granted window tools provided by the local Harness service",
+      "tools": [
+        {
+          "name": "window_observe",
+          "approval": "automatic"
+        },
+        {
+          "name": "window_click",
+          "approval": "automatic"
+        },
+        {
+          "name": "window_type",
+          "approval": "automatic"
+        },
+        {
+          "name": "window_stop",
+          "approval": "automatic"
+        }
+      ],
+      "category": "diagnostics",
+      "origin": "internal",
+      "family": "internal",
+      "source_bundle": "internal"
     }
   },
   "bundles": {

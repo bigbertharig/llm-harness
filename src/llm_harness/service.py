@@ -12,7 +12,7 @@ from project_agent import (WORKSPACE_JOB_TOOL_DEFINITION, run_agent,
                            resume_delayed_job)
 
 
-def handler(api, token):
+def handler(api, token, tools=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args): pass
         def do_GET(self): self.dispatch()
@@ -32,8 +32,19 @@ def handler(api, token):
                     if not isinstance(body, dict) or body.get('schema') != SCHEMA:
                         raise ValueError('unsupported request schema')
                 if parts == ['v1','capabilities'] and self.command == 'GET':
-                    result = {'schema': SCHEMA, 'operations': ['submit','status','events','input','cancel','resume'],
-                              'restart_policy': 'reconciliation_required_for_interrupted_dispatch'}
+                    result = tools.capabilities() if tools else {'schema': SCHEMA, 'operations': []}
+                    if api is not None:
+                        result['operations'].extend(['submit','status','events','input','cancel','resume'])
+                        result['restart_policy'] = 'reconciliation_required_for_interrupted_dispatch'
+                elif tools and parts == ['v1','tools','list'] and self.command == 'GET':
+                    result = {'schema': SCHEMA, 'tools': tools.definitions()}
+                elif tools and parts == ['v1','tools','call'] and self.command == 'POST':
+                    try:
+                        result = {'schema': SCHEMA, 'result': tools.call(body)}
+                    except Exception:
+                        return self.reply(409, {'schema': SCHEMA, 'error': 'tool_refused'})
+                elif api is None:
+                    return self.reply(404, {'schema': SCHEMA, 'error': 'operation_unavailable'})
                 elif parts == ['v1','runs'] and self.command == 'POST':
                     result = api.submit(body)
                     result = api.resume(result['run_id'])
