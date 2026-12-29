@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -65,6 +64,11 @@ class ToolBudget:
 @contextmanager
 def child_slot():
     """Cap simultaneous children across independent MCP adapter processes."""
+    # Allow tools/list on Windows without enabling unlocked child execution.
+    try:
+        import fcntl
+    except ModuleNotFoundError as exc:
+        raise RuntimeError("Child execution requires POSIX file locking") from exc
     count = int(os.environ.get('SUBAGENT_MAX_ACTIVE', str(MAX_ACTIVE_CHILDREN)))
     if not 1 <= count <= 8:
         raise ValueError('SUBAGENT_MAX_ACTIVE must be between 1 and 8')

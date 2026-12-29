@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
 from pathlib import Path
 
 from .reducer import RunState, reduce_event
+
+# Registry inspection on Windows does not need the POSIX journal.
+try:
+    import fcntl
+except ModuleNotFoundError:
+    fcntl = None
 
 
 MAX_EVENT_BYTES = 1024 * 1024
@@ -26,6 +31,8 @@ class EventJournal:
     def __init__(self, root: Path | str, run_id: str):
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
             raise ValueError("run_id is not safe for a journal filename")
+        if fcntl is None:
+            raise JournalError("EventJournal requires POSIX file locking")
         self.root = Path(root)
         if self.root.is_symlink():
             raise JournalError("journal root cannot be a symlink")
