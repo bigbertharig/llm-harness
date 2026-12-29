@@ -122,6 +122,30 @@
         }
       }
     },
+    "freefall_local": {
+      "owner": "llm-harness",
+      "status": "candidate",
+      "implementation": "tools/desktop/freefall_local.py --fixture",
+      "purpose": "Qualify Freefall against a disposable Windows form via local stdio only",
+      "tools": [
+        {
+          "name": "desktop_observe"
+        },
+        {
+          "name": "desktop_type"
+        },
+        {
+          "name": "desktop_click"
+        },
+        {
+          "name": "desktop_stop"
+        }
+      ],
+      "category": "diagnostics",
+      "origin": "internal",
+      "family": "internal",
+      "source_bundle": "internal"
+    },
     "desktop_checks": {
       "owner": "llm-harness",
       "status": "candidate",

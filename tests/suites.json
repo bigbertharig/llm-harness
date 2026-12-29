@@ -27,6 +27,7 @@
       "tests/test_workspace_read_mcp.py",
       "tests/test_verified_quotes.py",
       "tests/test_desktop_tools.py",
+      "tests/test_freefall_local.py",
       "tests/test_workspace_git_mcp.py",
       "tests/test_rig_info_mcp.py",
       "tests/test_host_control_config.py",

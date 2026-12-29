@@ -1,5 +1,7 @@
 # Local desktop tool library
 
+See [Local Freefall qualification](FREEFALL.md) for the separate Windows test form and model-independent MCP tools.
+
 Seven host-selected operations share a stdio MCP server. They are candidates in the Harness registry. Nothing runs in the background. The dashboard, mobile client and cloud adapters have no new grants.
 
 ## Design rule
