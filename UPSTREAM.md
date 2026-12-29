@@ -40,3 +40,5 @@ receipt when a change is adopted.
 ## Freefall desktop provider
 
 The separate [Freefall repository](https://github.com/walidboulanouar/freefall) is an MIT-licensed runtime dependency for the optional [Harness window service](docs/WINDOW_TOOLS.md). The reviewed commit is `a85dec96ac00fbbd59b36a1f308a3b57c9a1c16a` (package 0.3.1). Harness owns the source fingerprint, target policy, Windows and X11 adapters, service and tool schemas. Update the external checkout separately and review changes before repinning. Keep deployment paths and secrets out of Git.
+
+Run `python tools/upstream_watch.py` from Harness to compare the [local watch list](EXTERNAL_REPOS.md#upstream-watch) with public branch heads. Review the [Freefall changes since the pin](https://github.com/walidboulanouar/freefall/compare/a85dec96ac00fbbd59b36a1f308a3b57c9a1c16a...main) separately. The optional `--refresh` records observations only. Multi-window frame routing, screen capture bounds and input grants live in Harness and survive an upstream package replacement.

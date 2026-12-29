@@ -45,9 +45,7 @@ Keep source notices and the license at the exact revision for copied work.
 Track model and dataset terms separately. For design-only references, review
 the relevant change before proposing local work. Never merge unrelated histories.
 
-From a sibling Benchmarking checkout run
-`python3 scripts/integration/upstream_watch.py` to compare all four repos,
-or pass one checkout path. Use `--offline` for citation coverage and
+From this checkout run `python tools/upstream_watch.py` to compare this repository's own watch list. Use `--offline` for citation coverage and
 `--refresh` to record new observations. Review the diff and record any
 adoption with a pin, local changes and regression evidence before committing.
 An unresolved lookup keeps the previous observation. Check moves or access
@@ -74,4 +72,5 @@ before changing its source. The UTC date is the last successful observation.
 | [OpenHands/software-agent-sdk](https://github.com/OpenHands/software-agent-sdk) | Agent server design | [main 029a831d1682](https://github.com/OpenHands/software-agent-sdk/commit/029a831d16821e60ef85edc4766eefaf3375bbcd) | 2026-12-14 |
 | [QwenLM/Qwen3.8](https://github.com/QwenLM/Qwen3.8) | Long-prompt tool behavior | [main 2ea10dc72582](https://github.com/QwenLM/Qwen3.8/commit/2ea10dc725823bf7c3e21ce8557cbe15245132ae) | 2026-12-14 |
 | [searxng/searxng](https://github.com/searxng/searxng) | Local search, Pi source cccbc9e158b0 | [master 24d2ed53d4df](https://github.com/searxng/searxng/commit/24d2ed53d4df3d2693700beae5c2db3a610e67e3) | 2026-12-14 |
+| [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) | Desktop input and capture research, scope policy maintained in Harness | [main e2644207c196](https://github.com/walidboulanouar/freefall/commit/e2644207c196d70f737a4a4260e30a34baefe470) | 2026-12-29 |
 | [zeroclaw-labs/zeroclaw](https://github.com/zeroclaw-labs/zeroclaw) | Lightweight agent design | [master e4cf0da262d5](https://github.com/zeroclaw-labs/zeroclaw/commit/e4cf0da262d5958b495ad84c0f73bf25a66f04cc) | 2026-12-14 |

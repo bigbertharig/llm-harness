@@ -74,10 +74,21 @@ def mcp(config, approved=None):
                         arguments=params.get("arguments", {}),
                     ),
                 )["result"]
-                image = data.pop("png", None)
+                views = data.get("views", [data])
+                images = [v.pop("png", None) for v in views]
                 content = [dict(type="text", text=json.dumps(data))]
-                if image:
-                    content.append(dict(type="image", data=image, mimeType="image/png"))
+                for view, image in zip(views, images):
+                    if image:
+                        if len(views) > 1:
+                            content.append(
+                                dict(
+                                    type="text",
+                                    text=f"Image {view['slot']} frame {view['frame']}",
+                                )
+                            )
+                        content.append(
+                            dict(type="image", data=image, mimeType="image/png")
+                        )
                 result = dict(content=content, structuredContent=data, isError=False)
             elif method == "ping":
                 result = {}

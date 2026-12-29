@@ -10,16 +10,26 @@ Run `python -m llm_harness.desktop init --config FILE` once. This creates a priv
 
 Set Gateway's `HARNESS_CONNECTION_FILE` to the absolute path of FILE or use the profile default described in Gateway. The standalone MCP command is `python -I -m llm_harness.tool_client --config FILE`. Gateway additionally supplies the approved name and schema digest pairs. The client checks them against live discovery.
 
-## Grant one window
+## Choose a scope on the host
 
 On Windows find the decimal handle using `Get-Process -Name rpi-imager | Select-Object Id,MainWindowHandle,MainWindowTitle`. On X11 use `xwininfo` to identify a mapped top-level window. Check the target before granting it.
 
 Run `python -m llm_harness.desktop grant --config FILE --window HANDLE --seconds 180` for viewing. Add `--control` to permit input. The maximum lifetime is ten minutes. Stop immediately with `python -m llm_harness.desktop stop --config FILE`. Replace FILE and HANDLE with local values.
 
+Choose one scope per grant. These examples are view-only and replace the current grant. Only the operator can widen access.
+
+```sh
+python -m llm_harness.desktop grant --config FILE --window 123 --window 456
+python -m llm_harness.desktop grant --config FILE --region 100 150 640 480
+python -m llm_harness.desktop grant --config FILE --desktop
+```
+
+Repeat `--window` for up to eight distinct windows. Each client area is captured separately in argument order. Region coordinates are physical virtual-screen pixels (left, top, width, height). Negative origins are valid on secondary monitors. Desktop includes all monitors. Both screen modes include anything visible there, including notifications and overlapping apps. A region limits the click point, but an app may affect other areas. Region typing is disabled. With desktop control on Windows, typing goes to the focused control and a focus change invalidates the frame. Check `status` for the current scope.
+
 A grant applies to every eligible connected client while it lasts. Grant only disposable or non-sensitive windows and close unrelated agent sessions. Images can be sent to a model provider. Never expose passwords, account pages or private documents. Do not grant elevated programs. Revoke before switching users or tasks. An application can perform consequential actions even within one window.
 
-- `window_observe` returns a PNG, client dimensions and a single-use frame ID.
-- `window_click` requires that frame and integer client coordinates. Windows posts window messages. X11 sends synthetic button events to the chosen client. Neither moves the system pointer.
+- `window_observe` returns one PNG per view with its dimensions and a single-use frame ID. Multiple windows use a `views` list with numbered slots. Use returned image coordinates even when images were scaled. One action invalidates every sibling frame.
+- `window_click` requires that frame and integer image coordinates. Windows posts window messages. X11 sends synthetic button events to the chosen client. Neither moves the system pointer.
 - `window_type` sends bounded printable ASCII on Windows. It is absent on X11.
 - `window_stop` revokes the grant. Stop is also available from the local CLI.
 

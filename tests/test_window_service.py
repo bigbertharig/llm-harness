@@ -132,3 +132,112 @@ def test_service_auth_and_scope(tmp_path):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_multiple_windows(tmp_path):
+    pytest.importorskip("freefall")
+    events = []
+
+    class Pair(Window):
+        def __init__(self, handle):
+            self.handle = handle
+            self.identity = [handle]
+            self.color = "blue" if handle == 2 else "red"
+
+        def post(self, event):
+            events.append((self.handle, event.kind))
+
+    d = Desktop(tmp_path, Pair)
+    g = dict(
+        id="pair",
+        scope="windows",
+        windows=[dict(handle=i, identity=[i]) for i in (1, 2)],
+        expires=time.time() + 60,
+        control=True,
+    )
+    d.path.write_text(json.dumps(g))
+    a, b = d.observe(g)["views"]
+    assert a["png"] != b["png"] and a["frame"] != b["frame"]
+
+    def click(view):
+        return d.call(
+            dict(name="window_click", arguments=dict(frame=view["frame"], x=5, y=3))
+        )
+
+    assert click(b)["sent"]
+    assert (2, "mouse_up") in events and all(i == 2 for i, _ in events)
+    with pytest.raises(ValueError):
+        click(a)
+    g["windows"][1]["identity"] = [123]
+    d.path.write_text(json.dumps(g))
+    with pytest.raises(ValueError):
+        d.observe(g)
+    assert not d.frames
+
+
+@pytest.mark.parametrize("region", [None, [-19, 2, 15, 12]])
+def test_screen_grants(tmp_path, monkeypatch, region):
+    pytest.importorskip("freefall")
+    from llm_harness import screen
+    from PIL import Image
+    from types import SimpleNamespace
+
+    monitors = [[-20, 0, 40, 20], [-20, 0, 20, 20], [0, 0, 20, 20]]
+    monkeypatch.setattr(screen, "layout", lambda: monitors)
+    monkeypatch.setattr(screen, "focus", lambda: 12)
+    areas = []
+    events = []
+
+    def capture(area):
+        areas.append(list(area))
+        return Image.new("RGB", area[2:], "blue")
+
+    monkeypatch.setattr(screen, "grab", capture)
+    monkeypatch.setitem(
+        sys.modules,
+        "win32gui",
+        SimpleNamespace(
+            WindowFromPoint=lambda p: 12,
+            IsWindowEnabled=lambda h: True,
+            ScreenToClient=lambda h, p: (p[0] + 20, p[1]),
+            GetClientRect=lambda h: (0, 0, 40, 20),
+            PostMessage=lambda *args: events.append(args),
+        ),
+    )
+    d = Desktop(tmp_path, Window)
+    g = dict(
+        screen.screen_scope(Window, region),
+        id="screen",
+        expires=time.time() + 60,
+        control=True,
+    )
+    d.path.write_text(json.dumps(g))
+    assert d.capabilities()["active_scope"] == g["scope"]
+    view = d.observe(g)
+    assert areas == [region or monitors[0]]
+    assert view["can_type"] == (region is None)
+
+    def action(view, name="click", **kwargs):
+        return d.call(
+            dict(name="window_" + name, arguments=dict(frame=view["frame"], **kwargs))
+        )
+
+    assert action(view, x=1, y=2)["sent"]
+    assert events[-1] == (12, 514, 0, 2 + (4 << 16) if region else 1 + (2 << 16))
+    if region:
+        with pytest.raises(ValueError):
+            action(d.observe(g), "type", text="x")
+    else:
+        assert action(d.observe(g), "type", text="x")["sent"]
+        assert events[-1] == (12, 258, 120, 0)
+        frame = d.observe(g)
+        monkeypatch.setattr(screen, "focus", lambda: 13)
+        with pytest.raises(ValueError):
+            action(frame, "type", text="x")
+    for bad in [[0, 0, 0, 1], [-21, 0, 2, 2], [19, 0, 2, 2]]:
+        with pytest.raises(ValueError):
+            screen.screen_scope(Window, bad)
+    view = d.observe(g)
+    monkeypatch.setattr(screen, "layout", lambda: monitors[:2])
+    with pytest.raises(ValueError):
+        action(view, x=1, y=1)

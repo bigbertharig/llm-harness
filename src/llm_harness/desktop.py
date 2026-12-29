@@ -12,7 +12,8 @@ import secrets
 import sys
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
+from .screen import Screen, screen_scope
 from .tool_client import connect
 
 SCHEMA = "harness-control/1"
@@ -36,11 +37,11 @@ PIXEL = dict(type="integer", minimum=0, maximum=8191)
 TOOLS = [
     tool(
         "window_observe",
-        "Read the locally granted window image and get a single-use frame ID.",
+        "Observe the local grant. Each image has its own frame ID and pixel coordinates. One action invalidates the entire observation.",
     ),
     tool(
         "window_click",
-        "Click a client pixel in the observed window. Observe again to verify.",
+        "Click a pixel relative to the selected image using its frame ID. Observe again to verify.",
         frame=FRAME,
         x=PIXEL,
         y=PIXEL,
@@ -68,7 +69,7 @@ class Desktop:
         self.path = root / "window-grant.json"
         self.backend = backend
         self.lock = threading.Lock()
-        self.frame = None
+        self.frames = {}
 
     def grant(self):
         g = json.loads(self.path.read_text())
@@ -85,9 +86,10 @@ class Desktop:
 
     def capabilities(self):
         try:
-            self.grant()
+            active = self.grant().get("scope", "window")
             armed = True
         except (OSError, ValueError, KeyError, TypeError):
+            active = None
             armed = False
         names = [
             t["name"]
@@ -100,7 +102,75 @@ class Desktop:
             backend=self.backend.name,
             tools=names,
             window_granted=armed,
+            scopes=["window", "windows", "region", "desktop"],
+            active_scope=active,
         )
+
+    @contextmanager
+    def target(self, g, index):
+        if g.get("scope") in ("region", "desktop"):
+            with closing(Screen(self.backend, g)) as target:
+                yield target
+        else:
+            spec = g["windows"][index] if "windows" in g else g
+            with closing(self.backend(spec["handle"])) as target:
+                if target.identity != spec["identity"]:
+                    raise ValueError("Window owner changed")
+                yield target
+
+    @staticmethod
+    def fingerprint(target, picture):
+        if picture.size != target.size:
+            raise ValueError("Capture dimensions changed")
+        return (
+            target.size,
+            getattr(target, "focus", None),
+            hashlib.sha256(picture.tobytes()).digest(),
+        )
+
+    def observe(self, g):
+        self.frames.clear()
+        frames = {}
+        views = []
+        count = len(g["windows"]) if "windows" in g else 1
+        if not 1 <= count <= 8:
+            raise ValueError("Invalid grant")
+        for i in range(count):
+            with self.target(g, i) as target:
+                picture = target.capture()
+                fingerprint = self.fingerprint(target, picture)
+                picture.thumbnail((8192, 8192))
+                while True:
+                    buffer = io.BytesIO()
+                    picture.save(buffer, format="PNG")
+                    if buffer.tell() <= 4000000 // count:
+                        break
+                    picture.thumbnail(
+                        (
+                            max(1, picture.width * 2 // 3),
+                            max(1, picture.height * 2 // 3),
+                        )
+                    )
+                frame = secrets.token_hex(16)
+                frames[frame] = (g["id"], i, fingerprint, picture.size)
+                views.append(
+                    dict(
+                        frame=frame,
+                        width=picture.width,
+                        height=picture.height,
+                        backend=target.name,
+                        slot=i + 1,
+                        scope=g.get("scope", "window"),
+                        can_click=g["control"],
+                        can_type=g["control"]
+                        and getattr(target, "can_type", target.name == "windows"),
+                        png=base64.b64encode(buffer.getvalue()).decode("ascii"),
+                    )
+                )
+        if self.grant() != g:
+            raise ValueError("Grant changed")
+        self.frames = frames
+        return views[0] if count == 1 else dict(scope="windows", views=views)
 
     def call(self, body):
         import jsonschema
@@ -118,33 +188,21 @@ class Desktop:
         with self.lock:
             if name == "window_stop":
                 self.path.unlink(missing_ok=True)
-                self.frame = None
+                self.frames = {}
                 return dict(stopped=True)
             g = self.grant()
-            with closing(self.backend(g["handle"])) as target:
-                if target.identity != g["identity"]:
-                    raise ValueError("Window owner changed")
-                picture = target.capture()
-                width, height = target.size
-                digest = hashlib.sha256(picture.tobytes()).digest()
-                if self.grant() != g:
-                    raise ValueError("Grant changed")
-                if name == "window_observe":
-                    buffer = io.BytesIO()
-                    picture.save(buffer, format="PNG")
-                    if buffer.tell() > 4000000:
-                        raise ValueError("Window too large")
-                    frame = secrets.token_hex(16)
-                    self.frame = (frame, g["id"], target.size, digest)
-                    return dict(
-                        frame=frame,
-                        width=width,
-                        height=height,
-                        backend=target.name,
-                        png=base64.b64encode(buffer.getvalue()).decode("ascii"),
-                    )
-                saved, self.frame = self.frame, None
-                if saved != (args["frame"], g["id"], target.size, digest):
+            if name == "window_observe":
+                return self.observe(g)
+            saved = self.frames.get(args["frame"])
+            self.frames.clear()
+            if not saved or saved[0] != g["id"]:
+                raise ValueError("Observe again before acting")
+            _, index, fingerprint, (width, height) = saved
+            with self.target(g, index) as target:
+                if (
+                    self.fingerprint(target, target.capture()) != fingerprint
+                    or self.grant() != g
+                ):
                     raise ValueError("Observe again before acting")
                 if not g["control"]:
                     raise ValueError("Read-only grant")
@@ -152,11 +210,18 @@ class Desktop:
                     x, y = args["x"], args["y"]
                     if type(x) != int or type(y) != int or x >= width or y >= height:
                         raise ValueError("Outside window")
+                    x = (2 * x + 1) * target.size[0] // (2 * width)
+                    y = (2 * y + 1) * target.size[1] // (2 * height)
                     line = f"click {x} {y}"
-                elif target.name == "windows" and args["text"].isprintable():
+                elif (
+                    target.name == "windows"
+                    and getattr(target, "can_type", True)
+                    and args["text"].isprintable()
+                ):
                     line = "type " + quote(args["text"])
                 else:
                     raise ValueError("Unsupported input")
+                width, height = target.size
                 cmd = parse_line(line, width=width, height=height)
                 if getattr(cmd, "verb", None) != name.removeprefix("window_"):
                     raise ValueError("Unsupported command")
@@ -174,7 +239,12 @@ def main():
     parser.add_argument("action", choices=["init", "serve", "grant", "stop", "status"])
     parser.add_argument("--config", type=Path)
     parser.add_argument("--port", type=int, default=8091)
-    parser.add_argument("--window", type=lambda s: int(s, 0))
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--window", action="append", type=lambda s: int(s, 0))
+    scope.add_argument(
+        "--region", nargs=4, type=int, metavar=("X", "Y", "WIDTH", "HEIGHT")
+    )
+    scope.add_argument("--desktop", action="store_true")
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--seconds", type=int, default=180)
     args = parser.parse_args()
@@ -202,22 +272,40 @@ def main():
     if sys.platform == "win32":
         import ctypes
 
-        ctypes.windll.user32.SetProcessDPIAware()
+        # Keep monitor coordinates and window messages in physical pixels.
+        if not ctypes.windll.user32.SetProcessDpiAwarenessContext(
+            ctypes.c_void_p(-4)
+        ) and not ctypes.windll.user32.AreDpiAwarenessContextsEqual(
+            ctypes.windll.user32.GetThreadDpiAwarenessContext(), ctypes.c_void_p(-4)
+        ):
+            raise ValueError("Per-monitor DPI awareness required")
     provider = backend()
     if args.action == "grant":
-        if not args.window or not 1 <= args.seconds <= 600:
-            parser.error("Choose a window and 1..600 seconds")
-        with closing(provider(args.window)) as target:
-            write_private(
-                path.parent / "window-grant.json",
-                dict(
-                    id=secrets.token_hex(16),
-                    identity=target.identity,
-                    handle=args.window,
-                    expires=time.time() + args.seconds,
-                    control=args.control,
-                ),
+        if not 1 <= args.seconds <= 600:
+            parser.error("Choose 1..600 seconds")
+        if args.window:
+            if len(set(args.window)) != len(args.window) or len(args.window) > 8:
+                parser.error("Choose at most eight distinct windows")
+            windows = []
+            for handle in args.window:
+                with closing(provider(handle)) as target:
+                    windows.append(dict(handle=handle, identity=target.identity))
+            grant = dict(
+                scope="windows" if len(windows) > 1 else "window", windows=windows
             )
+        elif args.desktop or args.region:
+            grant = screen_scope(provider, args.region)
+        else:
+            parser.error("Explicit --window, --region or --desktop required")
+        write_private(
+            path.parent / "window-grant.json",
+            dict(
+                grant,
+                id=secrets.token_hex(16),
+                expires=time.time() + args.seconds,
+                control=args.control,
+            ),
+        )
         return
     from .upstream import verify_source
 

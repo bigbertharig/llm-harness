@@ -64,10 +64,13 @@ class Windows:
             bmp.CreateCompatibleBitmap(src, *self.size)
             old = dc.SelectObject(bmp)
             try:
-                if not ctypes.windll.user32.PrintWindow(
-                    ctypes.c_void_p(self.handle), ctypes.c_void_p(dc.GetSafeHdc()), 3
-                ):
-                    raise ValueError("Capture failed")
+                # On Windows the first render after switching HWNDs can use
+                # different font smoothing. Compare only settled renders.
+                for _ in range(2):
+                    if not ctypes.windll.user32.PrintWindow(
+                        ctypes.c_void_p(self.handle), ctypes.c_void_p(dc.GetSafeHdc()), 3
+                    ):
+                        raise ValueError("Capture failed")
                 image = Image.frombytes(
                     "RGB", self.size, bmp.GetBitmapBits(True), "raw", "BGRX"
                 )
