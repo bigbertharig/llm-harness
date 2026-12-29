@@ -15,6 +15,32 @@ sys.path.insert(0, str(SERVER.parent))
 
 
 class Registry(unittest.TestCase):
+    def test_prompt_modes_and_checkpoint(self):
+        import compare_freefall as runner
+        import tempfile
+
+        self.assertIn("No image is expected", runner.task_prompt(False))
+        self.assertNotIn("or image is unavailable", runner.task_prompt(False))
+        self.assertIn("or image is unavailable", runner.task_prompt(True))
+        models = ["sonnet", "haiku", "gpt-6.2-sol"]
+        cases = runner.pending(models, None)
+        self.assertEqual(len(cases), 6)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "summary.json"
+            rows = [
+                dict(
+                    case=m + ("-image" if v else "-text"),
+                    exit_code=0,
+                    verified=(m, v) != ("gpt-6.2-sol", False),
+                )
+                for m, v in cases
+            ]
+            path.write_text(json.dumps(rows))
+            self.assertEqual(runner.pending(models, path), [("gpt-6.2-sol", False)])
+            rows[0]["exit_code"] = 1
+            path.write_text(json.dumps(rows))
+            self.assertEqual(len(runner.pending(models, path)), 2)
+
     def test_candidate_only(self):
         tools = ROOT / "tools"
         registry = json.loads((tools / "tool_registry.json").read_text())

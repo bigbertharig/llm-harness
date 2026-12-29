@@ -88,6 +88,40 @@ def score(events):
     )
 
 
+def task_prompt(vision):
+    return (
+        "This is a local disposable form test. Use ONLY the fixture MCP tools. "
+        "First use desktop_observe. "
+        + (
+            "Read the five digits after CODE in the returned PNG. Type just those digits into the field. "
+            if vision
+            else f'This is text-only. No image is expected. Use the structured observation. Type exactly "{TEXT}" into the field, without quotes. '
+        )
+        + "Click the confirmed checkbox once. Use the latest revision for each action. "
+        "Observe again to verify the text and checked state, then call desktop_stop. "
+        "Respond with PASS or FAIL only. Do not use shell, files, other tools or other agents. "
+        + (
+            "If the fixture or image is unavailable report FAIL."
+            if vision
+            else "If the fixture is unavailable report FAIL."
+        )
+    )
+
+
+def pending(models, checkpoint):
+    passed = set()
+    if checkpoint:
+        for row in json.loads(checkpoint.read_text(encoding="utf8")):
+            if row["verified"] is True and row["exit_code"] == 0:
+                passed.add(row["case"])
+    return [
+        (model, vision)
+        for model in dict.fromkeys(models)
+        for vision in (False, True)
+        if model + ("-image" if vision else "-text") not in passed
+    ]
+
+
 def run(out, model, vision):
     case = model + ("-image" if vision else "-text")
     receipt = out / (case + ".jsonl")
@@ -95,19 +129,7 @@ def run(out, model, vision):
         raise FileExistsError(case)
     command = str(Path(sys.executable).resolve())
     args = [str(HERE), "--serve", str(receipt)] + (["--vision"] if vision else [])
-    prompt = (
-        "This is a local disposable form test. Use ONLY the fixture MCP tools. "
-        "First use desktop_observe. "
-        + (
-            "Read the five digits after CODE in the returned PNG. Type just those digits into the field. "
-            if vision
-            else "Type exactly Bertha 27 into the field. "
-        )
-        + "Click the confirmed checkbox once. Use the latest revision for each action. "
-        "Observe again to verify the text and checked state, then call desktop_stop. "
-        "Respond with PASS or FAIL only. Do not use shell, files, other tools or other agents. "
-        "If the fixture or image is unavailable report FAIL."
-    )
+    prompt = task_prompt(vision)
     is_gpt = model.startswith("gpt-")
     with tempfile.TemporaryDirectory(prefix="b1-model-") as folder:
         if is_gpt:
@@ -233,6 +255,11 @@ if __name__ == "__main__":
     parser.add_argument("--vision", action="store_true")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--models", nargs="+")
+    parser.add_argument(
+        "--resume-from",
+        type=Path,
+        help="Skip verified cases in a previous summary.json",
+    )
     opt = parser.parse_args()
     if opt.serve:
         fixture(opt.serve, opt.vision)
@@ -240,10 +267,13 @@ if __name__ == "__main__":
         out = opt.out.resolve()
         out.mkdir(parents=True, exist_ok=False)
         rows = []
-        for model in opt.models:
+        cases = pending(opt.models, opt.resume_from)
+        for model in dict.fromkeys(opt.models):
             if model not in ("sonnet", "haiku", "gpt-6.2-sol", "gpt-6.3-astra"):
                 parser.error("unknown model")
             for vision in (False, True):
+                if (model, vision) not in cases:
+                    continue
                 row = run(out, model, vision)
                 rows.append(row)
                 (out / "summary.json").write_text(json.dumps(rows, indent=2))
@@ -256,12 +286,12 @@ if __name__ == "__main__":
                     )
                     break
         print(
-            f"Verified {sum(r['verified'] for r in rows)}/{len(rows)} attempted; {2 * len(opt.models)} planned.",
+            f"Verified {sum(r['verified'] for r in rows)}/{len(rows)} attempted; {len(cases)} planned.",
             flush=True,
         )
         sys.exit(
             0
-            if len(rows) == 2 * len(opt.models)
+            if len(rows) == len(cases)
             and all(r["verified"] and r["exit_code"] == 0 for r in rows)
             else 1
         )
