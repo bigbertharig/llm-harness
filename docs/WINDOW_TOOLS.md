@@ -38,3 +38,21 @@ Each input requires a fresh observation. The service checks the owner, window ge
 ## Upgrade
 
 Keep local changes here. Fetch upstream independently, review the diff and license, rebuild in an isolated environment, then update the pin and normalized source fingerprint after validation. Run the window service, registry and disposable fixture tests. Review schema changes with `tools/mcp_schema_snapshot.py` and `tools/export_dashboard_tool_catalog.py` before syncing Gateway. No Gateway change is required for an implementation-only update.
+
+## Record a browser demonstration on Windows
+
+Install the updated Harness with the window extra in the service environment and restart the service. Create a private output directory. Select the handle of a dedicated Edge, Chrome or Firefox window with only the test tabs open.
+
+```powershell
+python -m llm_harness.desktop grant --config FILE --window HANDLE --seconds 300 --control --browser-input --record-dir "C:\Demo"
+```
+
+The two extra flags are independent. Recording requires an existing directory chosen on the host. Browser input requires Windows window control. It sends native keystrokes to the foreground browser after checking its identity and focus. Keep that window in front and leave the keyboard alone during the test. Focus can still change during delivery. The grant covers every tab and browser field in that window. Use a disposable profile and avoid secrets.
+
+1. Call `window_observe` and pass its frame to `window_record_start`. Only that view is recorded. Keep its size constant.
+2. Observe before each action. Use `window_tab` with direction `next` or `previous`. Focus the prompt field, then use `window_prompt` with up to 4096 printable Unicode characters on one line. It leaves the clipboard alone and does not press Enter.
+3. Verify the draft with another observation. Call `window_record_stop` with no arguments to finalize the silent MP4 and get its filename. Then call `window_stop` to revoke access.
+
+Capture targets 8 fps and fits within 1920 by 1080. Slow captures can shorten playback. Expiry, grant replacement or revocation ends capture. A resized or unavailable view can leave a partial file. Region and desktop recordings include other visible apps and notifications.
+
+For the offline smoke test, install Playwright in the same environment and run `python tools/desktop/verify_recording.py OUTPUT_DIRECTORY` from the repo with Edge installed. It brings a temporary browser to the front and may click its blank lower margin to activate it. It uses real MCP calls to insert two drafts and switch tabs. It closes the browser and private service afterward.

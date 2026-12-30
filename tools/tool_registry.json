@@ -786,6 +786,22 @@
           "approval": "automatic"
         },
         {
+          "name": "window_record_start",
+          "approval": "automatic"
+        },
+        {
+          "name": "window_record_stop",
+          "approval": "automatic"
+        },
+        {
+          "name": "window_tab",
+          "approval": "automatic"
+        },
+        {
+          "name": "window_prompt",
+          "approval": "automatic"
+        },
+        {
           "name": "window_stop",
           "approval": "automatic"
         }

@@ -241,3 +241,70 @@ def test_screen_grants(tmp_path, monkeypatch, region):
     monkeypatch.setattr(screen, "layout", lambda: monitors[:2])
     with pytest.raises(ValueError):
         action(view, x=1, y=1)
+
+
+def test_browser_grant_and_recording(tmp_path, monkeypatch):
+    pytest.importorskip("freefall")
+    pytest.importorskip("imageio_ffmpeg")
+    from imageio_ffmpeg import read_frames
+    from contextlib import closing
+
+    desktop = Desktop(tmp_path, Window)
+    grant = dict(
+        id="demo",
+        handle=42,
+        identity=Window.identity,
+        expires=time.time() + 60,
+        control=True,
+    )
+
+    def update(**fields):
+        grant.update(fields)
+        desktop.path.write_text(json.dumps(grant))
+
+    def call(name, **args):
+        return desktop.call(dict(name="window_" + name, arguments=args))
+
+    def frame():
+        return call("observe")["frame"]
+
+    sent = []
+    monkeypatch.setattr(window_backends, "browser_focus", lambda target: 123)
+    monkeypatch.setattr(
+        window_backends, "browser_input", lambda target, args: sent.append(args)
+    )
+    update()
+    for name, args in [
+        ("tab", dict(direction="next")),
+        ("prompt", dict(text="hello")),
+        ("record_start", {}),
+    ]:
+        with pytest.raises(ValueError):
+            call(name, frame=frame(), **args)
+    update(browser_input=True, record_dir=str(tmp_path))
+    old = frame()
+    call("prompt", frame=old, text="\u00e9" * 400)
+    with pytest.raises(ValueError):
+        call("tab", frame=old, direction="next")
+    with pytest.raises(ValueError):
+        call("tab", frame=frame(), direction="enter")
+    before = frame()
+    monkeypatch.setattr(window_backends, "browser_focus", lambda target: 456)
+    with pytest.raises(ValueError):
+        call("tab", frame=before, direction="previous")
+    assert len(sent) == 1
+
+    started = call("record_start", frame=frame())
+    with pytest.raises(ValueError):
+        call("record_start", frame=frame())
+    result = call("record_stop")
+    assert started["file"] == result["file"]
+    with closing(read_frames(str(tmp_path / result["file"]))) as frames:
+        assert next(frames)["size"] == Window.size
+        assert next(frames)
+    call("record_start", frame=frame())
+    update(id="replacement")
+    desktop.recording.thread.join(3)
+    assert not desktop.recording.thread.is_alive()
+    with pytest.raises(ValueError):
+        call("record_stop")

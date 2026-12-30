@@ -708,10 +708,69 @@
         "required": [],
         "type": "object"
       },
+      "window_prompt": {
+        "additionalProperties": false,
+        "properties": {
+          "frame": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame",
+          "text"
+        ],
+        "type": "object"
+      },
+      "window_record_start": {
+        "additionalProperties": false,
+        "properties": {
+          "frame": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame"
+        ],
+        "type": "object"
+      },
+      "window_record_stop": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
       "window_stop": {
         "additionalProperties": false,
         "properties": {},
         "required": [],
+        "type": "object"
+      },
+      "window_tab": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              "next",
+              "previous"
+            ],
+            "type": "string"
+          },
+          "frame": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame",
+          "direction"
+        ],
         "type": "object"
       },
       "window_type": {

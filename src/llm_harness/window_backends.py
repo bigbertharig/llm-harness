@@ -68,7 +68,9 @@ class Windows:
                 # different font smoothing. Compare only settled renders.
                 for _ in range(2):
                     if not ctypes.windll.user32.PrintWindow(
-                        ctypes.c_void_p(self.handle), ctypes.c_void_p(dc.GetSafeHdc()), 3
+                        ctypes.c_void_p(self.handle),
+                        ctypes.c_void_p(dc.GetSafeHdc()),
+                        3,
                     ):
                         raise ValueError("Capture failed")
                 image = Image.frombytes(
@@ -176,3 +178,62 @@ class X11:
 
     def close(self):
         self.display.close()
+
+
+def browser_focus(target):
+    import win32gui as gui
+    from .screen import focus
+
+    hwnd = focus()
+    if (
+        not hwnd
+        or gui.GetForegroundWindow() != target.handle
+        or gui.GetAncestor(hwnd, 2) != target.handle
+        or target.identity[-1] not in ("Chrome_WidgetWin_1", "MozillaWindowClass")
+        or os.path.basename(target.identity[2]).lower()
+        not in ("chrome.exe", "msedge.exe", "firefox.exe")
+    ):
+        raise ValueError("Focus the granted browser")
+    return hwnd
+
+
+def browser_input(target, args):
+    """One Win32 input batch. No clipboard, Enter, or arbitrary key chords."""
+    from ctypes import wintypes as wt
+
+    class Keyboard(ctypes.Structure):
+        _fields_ = [
+            ("key", wt.WORD),
+            ("scan", wt.WORD),
+            ("flags", wt.DWORD),
+            ("time", wt.DWORD),
+            ("extra", ctypes.c_size_t),
+        ]
+
+    class Input(ctypes.Structure):
+        # INPUT's union must accommodate MOUSEINPUT on both architectures.
+        _fields_ = [
+            ("kind", wt.DWORD),
+            ("keyboard", Keyboard),
+            ("padding", ctypes.c_byte * 8),
+        ]
+
+    events = []
+    if "text" in args:
+        if not args["text"].isprintable():
+            raise ValueError("Single-line printable prompt required")
+        raw = args["text"].encode("utf-16-le")
+        for unit in (wt.WORD * (len(raw) // 2)).from_buffer_copy(raw):
+            events.extend([Input(1, Keyboard(0, unit, flag)) for flag in (4, 6)])
+    else:
+        keys = [17, 9] if args["direction"] == "next" else [17, 16, 9]
+        events.extend(Input(1, Keyboard(key)) for key in keys)
+        events.extend(Input(1, Keyboard(key, 0, 2)) for key in reversed(keys))
+    batch = (Input * len(events))(*events)
+    user = ctypes.windll.user32
+    if any(user.GetAsyncKeyState(k) & 0x8000 for k in (16, 17, 18, 91, 92)):
+        raise ValueError("Release modifier keys")
+    if browser_focus(target) != target.focus:
+        raise ValueError("Focus changed")
+    if user.SendInput(len(batch), batch, ctypes.sizeof(Input)) != len(batch):
+        raise ValueError("Input incomplete")

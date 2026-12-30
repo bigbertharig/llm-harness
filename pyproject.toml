@@ -22,4 +22,4 @@ py-modules = ["project_agent", "jev_tool_selector", "child_policy", "child_publi
 package-dir = {"" = "tools", "llm_harness" = "src/llm_harness", "harness_core" = "tools/harness_core"}
 
 [project.optional-dependencies]
-window = ["mss>=10.2,<11", "Pillow>=10", "psutil>=5.9", "pywin32>=306; sys_platform == 'win32'", "python-xlib>=0.33; sys_platform == 'linux'"]
+window = ["imageio-ffmpeg>=0.6,<1", "mss>=10.2,<11", "Pillow>=10", "psutil>=5.9", "pywin32>=306; sys_platform == 'win32'", "python-xlib>=0.33; sys_platform == 'linux'"]

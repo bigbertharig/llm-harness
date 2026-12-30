@@ -52,6 +52,26 @@ TOOLS = [
         frame=FRAME,
         text=dict(type="string", minLength=1, maxLength=160, pattern="^[ -~]+$"),
     ),
+    tool(
+        "window_record_start",
+        "Start silent MP4 recording of this granted view. Keep its size fixed.",
+        frame=FRAME,
+    ),
+    tool(
+        "window_record_stop", "Finalize the current MP4 and return its local filename."
+    ),
+    tool(
+        "window_tab",
+        "Switch tabs in the foreground granted browser. Observe again.",
+        frame=FRAME,
+        direction=dict(type="string", enum=["next", "previous"]),
+    ),
+    tool(
+        "window_prompt",
+        "Insert printable Unicode in the focused browser field without submitting. No secrets. Observe again.",
+        frame=FRAME,
+        text=dict(type="string", minLength=1, maxLength=4096),
+    ),
     tool("window_stop", "Revoke the current window grant and discard its frame."),
 ]
 
@@ -68,6 +88,7 @@ class Desktop:
     def __init__(self, root, backend):
         self.path = root / "window-grant.json"
         self.backend = backend
+        self.recording = None
         self.lock = threading.Lock()
         self.frames = {}
 
@@ -81,7 +102,8 @@ class Desktop:
         return [
             t
             for t in TOOLS
-            if self.backend.name == "windows" or t["name"] != "window_type"
+            if self.backend.name == "windows"
+            or t["name"] not in ("window_type", "window_prompt", "window_tab")
         ]
 
     def capabilities(self):
@@ -91,11 +113,7 @@ class Desktop:
         except (OSError, ValueError, KeyError, TypeError):
             active = None
             armed = False
-        names = [
-            t["name"]
-            for t in TOOLS
-            if self.backend.name == "windows" or t["name"] != "window_type"
-        ]
+        names = [t["name"] for t in self.definitions()]
         return dict(
             schema=SCHEMA,
             operations=["tools"],
@@ -116,6 +134,13 @@ class Desktop:
             with closing(self.backend(spec["handle"])) as target:
                 if target.identity != spec["identity"]:
                     raise ValueError("Window owner changed")
+                if g.get("browser_input"):
+                    from .window_backends import browser_focus
+
+                    try:
+                        target.focus = browser_focus(target)
+                    except ValueError:
+                        target.focus = None
                 yield target
 
     @staticmethod
@@ -161,6 +186,8 @@ class Desktop:
                         backend=target.name,
                         slot=i + 1,
                         scope=g.get("scope", "window"),
+                        can_record=bool(g.get("record_dir")),
+                        can_browser_input=bool(g.get("browser_input") and target.focus),
                         can_click=g["control"],
                         can_type=g["control"]
                         and getattr(target, "can_type", target.name == "windows"),
@@ -189,23 +216,48 @@ class Desktop:
             if name == "window_stop":
                 self.path.unlink(missing_ok=True)
                 self.frames = {}
+                if self.recording:
+                    self.recording.stop.set()
                 return dict(stopped=True)
             g = self.grant()
             if name == "window_observe":
                 return self.observe(g)
+            if name == "window_record_stop":
+                if not self.recording or self.recording.grant_id != g["id"]:
+                    raise ValueError("No recording for this grant")
+                result = self.recording.finish()
+                self.recording = None
+                return result
             saved = self.frames.get(args["frame"])
             self.frames.clear()
             if not saved or saved[0] != g["id"]:
                 raise ValueError("Observe again before acting")
             _, index, fingerprint, (width, height) = saved
             with self.target(g, index) as target:
+                picture = target.capture()
                 if (
-                    self.fingerprint(target, target.capture()) != fingerprint
+                    self.fingerprint(target, picture) != fingerprint
                     or self.grant() != g
                 ):
                     raise ValueError("Observe again before acting")
+                if name == "window_record_start":
+                    from .recording import Recording
+
+                    if not g.get("record_dir") or (
+                        self.recording and self.recording.thread.is_alive()
+                    ):
+                        raise ValueError("Recording unavailable")
+                    self.recording = Recording(self, g, index, picture)
+                    return dict(recording=True, file=self.recording.path.name)
                 if not g["control"]:
                     raise ValueError("Read-only grant")
+                if name in ("window_tab", "window_prompt"):
+                    from .window_backends import browser_input
+
+                    if not g.get("browser_input") or not getattr(target, "focus", None):
+                        raise ValueError("Browser input unavailable")
+                    browser_input(target, args)
+                    return dict(sent=True, verified=False)
                 if name == "window_click":
                     x, y = args["x"], args["y"]
                     if type(x) != int or type(y) != int or x >= width or y >= height:
@@ -245,6 +297,8 @@ def main():
         "--region", nargs=4, type=int, metavar=("X", "Y", "WIDTH", "HEIGHT")
     )
     scope.add_argument("--desktop", action="store_true")
+    parser.add_argument("--record-dir", type=Path)
+    parser.add_argument("--browser-input", action="store_true")
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--seconds", type=int, default=180)
     args = parser.parse_args()
@@ -297,6 +351,14 @@ def main():
             grant = screen_scope(provider, args.region)
         else:
             parser.error("Explicit --window, --region or --desktop required")
+        if args.record_dir:
+            if not args.record_dir.is_dir():
+                parser.error("Select an existing recording directory")
+            grant["record_dir"] = str(args.record_dir.resolve())
+        if args.browser_input:
+            if not args.control or not args.window or provider.name != "windows":
+                parser.error("--browser-input requires Windows --window and --control")
+            grant["browser_input"] = True
         write_private(
             path.parent / "window-grant.json",
             dict(
