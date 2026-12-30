@@ -44,6 +44,20 @@ python3 -m venv .venv
 The default test configuration excludes ignored receipts and archived candidate results, and includes the current `rig_search` package contracts.
 Named suites in `tests/suites.json` provide smaller change-scoped runs; the full command remains the release check.
 
+## Moving tools to another computer
+
+Install Harness on the machine where the tools should run. For window tools,
+choose the computer with the interactive desktop. Opening a remote Gateway
+in a browser leaves the tools on their original host.
+
+1. Record the installed revision and which Gateway uses the connection.
+2. Recreate the environment on the new host. Keep local credentials and
+   window handles out of Git. Follow [window setup](docs/WINDOW_TOOLS.md)
+   to grant a fresh, limited scope on that desktop.
+3. Verify tool discovery from the intended client, then test a read-only
+   action on a disposable window. Revoke the old grant after the new
+   connection works. A successful model response alone cannot verify tools.
+
 ## Deployment boundary
 
 Gateway and Harness may share a controller host or run as separately installed
@@ -118,8 +132,8 @@ The Gateway offers an OpenAI-compatible loopback API to the trial runners. The m
 
 The research names some files that have changed since: `model_task_library.json`,
 `model_access.json` and `agents/model_assignments.json` were deleted on 2026-10-15 (the registry and
-roles replaced them), the gateway moved from the rig to the Pi on 2026-10-17, and the `worker.py`
-`max_tokens` fix is done (the cap comes from the model library).
+roles replaced them). Historical host assignments describe those experiments.
+Use the current deployment instructions when choosing where to run tools.
 
 ## Earlier harness research backlog
 
