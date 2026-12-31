@@ -537,7 +537,7 @@ class GatewaySubagentRequest(unittest.TestCase):
         self.assertEqual([row['name'] for row in tools],
                          ['list_local_agents', 'swap_local_agent_model', 'delegate_task'])
         self.assertEqual(tools[-1]['inputSchema']['properties']['result_format']['enum'],
-                         ['report', 'json_object', 'python_expression'])
+                         ['report', 'json_object', 'json_array', 'python_expression'])
         self.assertEqual(tools[1]['inputSchema']['properties']['confirmation']['enum'],
                          ['swap local agent model'])
         tool = tools[2]

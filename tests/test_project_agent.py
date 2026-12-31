@@ -24,6 +24,13 @@ def packet(text, finish='stop', usage=None, **metadata):
 class ProjectAgentTests(unittest.TestCase):
     def test_explicit_result_format_is_checked_before_success(self):
         for fmt, answer, valid in [
+                ('json_array', '["get_model_status", "get_rig_status"]', True),
+                ('json_array', '[]', True),
+                ('json_array', '[{"a": 1, "a": 2}]', False),
+                ('json_array', '[NaN]', False),
+                ('json_array', '{}', False),
+                ('json_array', 'Tools: []', False),
+                ('json_array', '```json\n[]\n```', False),
                 ('json_object', '{"id": 1}', True),
                 ('json_object', '{"id": 1, "id": 2}', False),
                 ('json_object', '{"id": NaN}', False),

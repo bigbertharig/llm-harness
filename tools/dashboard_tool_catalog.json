@@ -285,10 +285,10 @@
           "launcher_schemas": {
             "version": 1,
             "sha256": {
-              "cloud/chat": "249bcdfcde8ab28e8e0bc7f0f2963239442747f52b80306c9ab2b9fdcca9f3d7",
-              "cloud/coding": "cb3bc32586cea3e3174eef4ba222b899cf90d429d5ecd0ce0da9a49ec58acd24",
-              "route/chat": "c2e2aaacddf3ecc4dd268e46c0cb03666cbed848ccacc65a51b55c7fa20967eb",
-              "route/coding": "336992d183760ce7bd1ddc4e4537e2287d2e42439607a7d494789235977de071"
+              "cloud/chat": "fb918e91b695fd627b08cd3415fb245e29031c752c8ea94168cc039f0af3a559",
+              "cloud/coding": "906aaf4008d1a58c17d80ccab54e31281c2d93183221febc2385764588095531",
+              "route/chat": "35f94f96ca397c5ad8ea0a69e98f3ef992eda55682ad86692e822642969433c2",
+              "route/coding": "5fad78dac2fddb22df0c1f4f93eb0bef17ec39adac498995c32b76e0003b8b9d"
             }
           },
           "input_schema": {
@@ -333,10 +333,11 @@
                 "type": "integer"
               },
               "result_format": {
-                "description": "Default report. For tool-free local children request json_object or python_expression. Only syntax is checked. Verify content before use.",
+                "description": "Default report. For tool-free local children request json_object, json_array or python_expression. Only syntax is checked. Verify content before use.",
                 "enum": [
                   "report",
                   "json_object",
+                  "json_array",
                   "python_expression"
                 ],
                 "type": "string"
@@ -378,7 +379,7 @@
             ],
             "type": "object"
           },
-          "input_schema_sha256": "249bcdfcde8ab28e8e0bc7f0f2963239442747f52b80306c9ab2b9fdcca9f3d7"
+          "input_schema_sha256": "fb918e91b695fd627b08cd3415fb245e29031c752c8ea94168cc039f0af3a559"
         }
       ]
     },

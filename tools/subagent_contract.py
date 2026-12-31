@@ -14,7 +14,7 @@ ROLE_SYSTEM = {
 CONTRACT_VERSION = 4
 
 
-RESULT_FORMATS = ('report', 'json_object', 'python_expression')
+RESULT_FORMATS = ('report', 'json_object', 'json_array', 'python_expression')
 
 
 def validate_result_request(result_format, tool_profile, candidate_id=None):
@@ -36,8 +36,9 @@ def matches_result_format(answer: str, result_format: str) -> bool:
         raise ValueError('nonstandard JSON constant')
 
     try:
-        if result_format == 'json_object':
-            return isinstance(json.loads(answer, object_pairs_hook=unique, parse_constant=invalid), dict)
+        if result_format in ('json_object', 'json_array'):
+            return isinstance(json.loads(answer, object_pairs_hook=unique, parse_constant=invalid),
+                              dict if result_format == 'json_object' else list)
         if result_format == 'python_expression':
             ast.parse(answer, mode='eval')
             return True
@@ -64,7 +65,8 @@ def child_task_envelope(task: str, *, result_format: str = 'report') -> str:
             '- If the granted capabilities are insufficient, state the exact blocker.\n\n'
             'Final response:\n')
     if result_format != 'report':
-        form = 'JSON object' if result_format == 'json_object' else 'Python expression'
+        form = {'json_object': 'JSON object', 'json_array': 'JSON array',
+                'python_expression': 'Python expression'}[result_format]
         return (assignment + f'Return only one {form}. Preserve the exact names and types from '
                 'the objective. Verify the result silently. No explanation, Markdown or backticks. '
                 'If blocked, state the blocker instead of guessing.')

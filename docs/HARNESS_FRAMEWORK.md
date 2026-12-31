@@ -96,7 +96,7 @@ over broad documentation searches.
 
 For local children without tools, `delegate_task` accepts an optional
 `result_format`. The default `report` keeps evidence and verification in the
-answer. Choose `json_object` for named fields or `python_expression` for a
+answer. Choose `json_object` for named fields, `json_array` for a list, or `python_expression` for a
 single expression. Specify names, types and acceptance criteria in the task.
 The same format applies to the existing single repair after truncation.
 For example, the following request uses the manager's local candidate selection.
