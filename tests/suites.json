@@ -73,9 +73,15 @@
       "tests/test_tool_registry.py"
     ]
   },
+  "window_service": {
+    "purpose": "Window tool contracts with a fake desktop",
+    "tests": ["tests/test_window_service.py"]
+  },
   "test_infrastructure": {
-    "purpose": "Named-suite manifest coverage and runner contracts",
+    "purpose": "Agent index, upstream watch and named-suite coverage",
     "tests": [
+      "tests/test_agent_index.py",
+      "tests/test_upstream_watch.py",
       "tests/test_test_suites.py"
     ]
   },
